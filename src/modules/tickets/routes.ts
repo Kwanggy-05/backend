@@ -14,13 +14,15 @@ import * as tickets from './service';
 
 type Body<T> = Partial<T> | null | undefined;
 
+// Handlers must be async: Elysia does not catch a promise that a plain handler returns, and
+// the caller would get its debug page. respond() never fails, so handlers using it are safe.
 export const ticketRoutes = new Elysia({ prefix: '/api/tickets' })
   .use(authPlugin)
 
-  .get('', ({ user, status }) =>
+  .get('', async ({ user, status }) =>
     user ? tickets.getTickets() : status(401, { message: 'Unauthenticated' })
   )
-  .get('/form-options', ({ user }) => tickets.getTicketFormOptions(user))
+  .get('/form-options', async ({ user }) => tickets.getTicketFormOptions(user))
 
   .post(
     '',

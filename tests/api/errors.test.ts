@@ -1,6 +1,14 @@
-import { beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, spyOn, test } from 'bun:test';
 
-import { call, fail, rows, signedIn, whileInsertsFail, type Session } from './support';
+import pool from '../../src/db/client';
+import { call, fail, routeNames, signedIn, whileInsertsFail, type Session } from './support';
+
+/** Every API that reads data for a signed-in user. */
+const READS = routeNames
+  .filter((name) => name.startsWith('GET '))
+  .map((name) => name.slice(4))
+  .filter((path) => !['/api/auth/me', '/api/maintenance-control/db-status', '/api/maintenance-control/nas/backup'].includes(path))
+  .map((path) => (path === '/api/settings/app' ? `${path}?key=x` : path));
 
 let admin: Session;
 beforeAll(async () => {
@@ -21,13 +29,17 @@ test('fields missing from the request do not expose code details', async () => {
   expect((await call(admin, 'POST', '/api/assets', {})).body).toEqual(fail('บันทึกอุปกรณ์ไม่สำเร็จ'));
 });
 
-test('a failing read answers with a general message', async () => {
-  await rows(`ALTER TABLE spare_parts RENAME TO spare_parts_gone`);
+test.each(READS)('%s hides the details when the database fails', async (path) => {
+  const original = pool.query.bind(pool) as (...args: unknown[]) => unknown;
+  // Recognising the signed-in user still works; everything after that fails.
+  const spy = spyOn(pool, 'query').mockImplementation(((sql: string, params?: unknown[]) =>
+    /FROM user_sessions us\s+JOIN users/.test(sql) ? original(sql, params) : Promise.reject(new Error('secret detail'))) as never);
   try {
-    const res = await call(admin, 'GET', '/api/spare-parts');
-    expect([res.status, res.body]).toEqual([500, { message: 'เกิดข้อผิดพลาดในระบบ' }]);
+    const res = await call(admin, 'GET', path);
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ message: expect.stringMatching(/^(เกิดข้อผิดพลาดในระบบ|สำรองข้อมูลไม่สำเร็จ)$/) });
   } finally {
-    await rows(`ALTER TABLE spare_parts_gone RENAME TO spare_parts`);
+    spy.mockRestore();
   }
 });
 
