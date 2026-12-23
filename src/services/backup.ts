@@ -2,11 +2,13 @@ import type { BackupSummary, McUser, NasTokenItem } from '../types';
 
 import crypto from 'node:crypto';
 
-import { query } from '../db';
-import { formatBuddhistFull, formatBuddhistMinutes } from '../lib/format';
+import { query } from '../db/client';
 
 import { toLegacyBackupPayload } from './backup-legacy-adapter';
-import { audit, errText, requireActor } from './helpers';
+import { audit } from '../shared/audit';
+import { requireActor } from '../shared/auth-guard';
+import { AppError, errText } from '../shared/errors';
+import { formatBuddhistFull, formatBuddhistMinutes } from '../shared/format';
 
 // ----------------------------------------------------------------------
 
@@ -148,7 +150,7 @@ export async function createBackup(opts: {
 }
 
 function resRowId(row: { id: number } | undefined) {
-  if (!row) throw new Error('สร้างรายการ backup_runs ไม่สำเร็จ');
+  if (!row) throw new AppError('สร้างรายการ backup_runs ไม่สำเร็จ');
   return String(row.id);
 }
 

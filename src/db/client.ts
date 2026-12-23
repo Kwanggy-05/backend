@@ -1,28 +1,10 @@
 import { Pool, type PoolClient } from 'pg';
 
-// ----------------------------------------------------------------------
+import { env } from '../config/env';
 
-const globalForDb = globalThis as unknown as { pgPool?: Pool };
-
-const pool =
-  globalForDb.pgPool ??
-  new Pool({
-    connectionString: process.env.DATABASE_URL,
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT) || 5432,
-    database: process.env.DB_NAME,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    connectionTimeoutMillis: 5000,
-  });
-
-if (process.env.NODE_ENV !== 'production') {
-  globalForDb.pgPool = pool;
-}
+const pool = new Pool({ ...env.database, connectionTimeoutMillis: 5000 });
 
 export default pool;
-
-// ----------------------------------------------------------------------
 
 export async function query<T extends Record<string, unknown> = Record<string, unknown>>(
   text: string,

@@ -4,10 +4,12 @@ import type { PoolClient } from 'pg';
 
 import { hashPassword, generateTempPassword } from '../auth';
 
-import { query, withTransaction } from '../db';
-import { formatBuddhistFull } from '../lib/format';
+import { query, withTransaction } from '../db/client';
 
-import { audit, errText, requireActor } from './helpers';
+import { audit } from '../shared/audit';
+import { requireActor } from '../shared/auth-guard';
+import { AppError, errText } from '../shared/errors';
+import { formatBuddhistFull } from '../shared/format';
 
 // ----------------------------------------------------------------------
 
@@ -202,20 +204,20 @@ function parseMemberInput(payload: MemberFormInput) {
   const phone = (payload.phone ?? '').trim();
   const sectionIdRaw = (payload.sectionId ?? '').trim();
 
-  if (!employeeCode) throw new Error('กรุณากรอกรหัสพนักงาน');
-  if (employeeCode.length > 20) throw new Error('รหัสพนักงานต้องไม่เกิน 20 ตัวอักษร');
-  if (!fullName) throw new Error('กรุณากรอกชื่อ-นามสกุล');
+  if (!employeeCode) throw new AppError('กรุณากรอกรหัสพนักงาน');
+  if (employeeCode.length > 20) throw new AppError('รหัสพนักงานต้องไม่เกิน 20 ตัวอักษร');
+  if (!fullName) throw new AppError('กรุณากรอกชื่อ-นามสกุล');
   if (phone) {
     const digits = phone.replace(/[^0-9]/g, '');
     if (!(digits.length === 10 || (digits.length >= 3 && digits.length <= 6))) {
-      throw new Error('เบอร์โทรต้องเป็นเบอร์มือถือ 10 หลัก หรือเบอร์ภายใน 3-6 หลัก');
+      throw new AppError('เบอร์โทรต้องเป็นเบอร์มือถือ 10 หลัก หรือเบอร์ภายใน 3-6 หลัก');
     }
   }
 
   let sectionId: number | null = null;
   if (sectionIdRaw) {
     sectionId = Number(sectionIdRaw);
-    if (!Number.isInteger(sectionId)) throw new Error('ส่วนงานไม่ถูกต้อง');
+    if (!Number.isInteger(sectionId)) throw new AppError('ส่วนงานไม่ถูกต้อง');
   }
 
   return {
@@ -235,7 +237,7 @@ async function assertSectionExists(client: PoolClient, sectionId: number | null)
     `SELECT name FROM master_data WHERE id = $1 AND group_code = 'section' AND is_active LIMIT 1`,
     [sectionId]
   );
-  if (res.rowCount === 0) throw new Error('ไม่พบส่วนงานที่เลือก');
+  if (res.rowCount === 0) throw new AppError('ไม่พบส่วนงานที่เลือก');
   return res.rows[0].name;
 }
 
@@ -358,7 +360,7 @@ export async function updateMember(user: McUser | null, userId: string, payload:
           input.phone,
         ]
       );
-      if (res.rowCount === 0) throw new Error('ไม่พบผู้ใช้งาน');
+      if (res.rowCount === 0) throw new AppError('ไม่พบผู้ใช้งาน');
       await audit(client, actorUser, 'user.update', 'user', id, {
         employeeCode: input.employeeCode,
         fullName: input.fullName,

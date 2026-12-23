@@ -1,9 +1,12 @@
 import type { MaterialRequestItem, McUser, TicketStatus } from '../types';
 
-import { query, withTransaction } from '../db';
-import { formatBuddhistMinutes } from '../lib/format';
+import { query, withTransaction } from '../db/client';
 
-import { audit, errText, nextMaterialRequestNo, requireActor } from './helpers';
+import { audit } from '../shared/audit';
+import { requireActor } from '../shared/auth-guard';
+import { nextMaterialRequestNo } from '../shared/doc-number';
+import { AppError, errText } from '../shared/errors';
+import { formatBuddhistMinutes } from '../shared/format';
 
 // ----------------------------------------------------------------------
 
@@ -84,9 +87,9 @@ export async function createMaterialRequest(user: McUser | null, payload: {
         `SELECT id, ticket_no, status::text AS status FROM tickets WHERE ticket_no = $1 LIMIT 1`,
         [payload.ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบ Job ที่เลือก');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบ Job ที่เลือก');
       if (ticketRes.rows[0].status === 'closed' || ticketRes.rows[0].status === 'cancelled') {
-        throw new Error('ไม่สามารถขอเบิกอะไหล่ให้ใบงานที่ปิดหรือยกเลิกแล้วได้');
+        throw new AppError('ไม่สามารถขอเบิกอะไหล่ให้ใบงานที่ปิดหรือยกเลิกแล้วได้');
       }
 
       const partRes = await client.query<{
@@ -98,7 +101,7 @@ export async function createMaterialRequest(user: McUser | null, payload: {
       }>(`SELECT id, code, name, unit, cost_per_unit FROM spare_parts WHERE id = $1 LIMIT 1`, [
         Number(payload.partId),
       ]);
-      if (partRes.rowCount === 0) throw new Error('ไม่พบอะไหล่ที่เลือก');
+      if (partRes.rowCount === 0) throw new AppError('ไม่พบอะไหล่ที่เลือก');
       const part = partRes.rows[0];
 
       const requestNo = await nextMaterialRequestNo(client);
@@ -187,16 +190,16 @@ async function issueMaterialRequestInternal(user: McUser | null,
        FOR UPDATE OF mr, sp, t`,
       [requestNo]
     );
-    if (res.rowCount === 0) throw new Error('ไม่พบรายการขอเบิก');
+    if (res.rowCount === 0) throw new AppError('ไม่พบรายการขอเบิก');
     const row = res.rows[0];
 
     if (!allowedStatuses.includes(row.status)) {
-      if (row.status === 'erp_issued') throw new Error('รายการนี้เบิก ERP แล้ว');
-      if (row.status === 'rejected') throw new Error('รายการนี้ถูกปฏิเสธแล้ว');
-      throw new Error('สถานะรายการไม่สามารถดำเนินการได้');
+      if (row.status === 'erp_issued') throw new AppError('รายการนี้เบิก ERP แล้ว');
+      if (row.status === 'rejected') throw new AppError('รายการนี้ถูกปฏิเสธแล้ว');
+      throw new AppError('สถานะรายการไม่สามารถดำเนินการได้');
     }
     if (row.stock_qty < row.qty) {
-      throw new Error(`สต๊อกอะไหล่ไม่เพียงพอ (คงเหลือ ${row.stock_qty} ${row.part_name})`);
+      throw new AppError(`สต๊อกอะไหล่ไม่เพียงพอ (คงเหลือ ${row.stock_qty} ${row.part_name})`);
     }
 
     const erpDocNo = row.erp_doc_no || `ERP-IS-${88250 + Number(row.id)}`;
@@ -304,10 +307,10 @@ export async function rejectMaterialRequest(user: McUser | null, requestNo: stri
         `SELECT id, status::text AS status FROM material_requests WHERE request_no = $1 FOR UPDATE`,
         [requestNo]
       );
-      if (res.rowCount === 0) throw new Error('ไม่พบรายการขอเบิก');
+      if (res.rowCount === 0) throw new AppError('ไม่พบรายการขอเบิก');
       const row = res.rows[0];
-      if (row.status === 'erp_issued') throw new Error('ไม่สามารถปฏิเสธรายการที่เบิก ERP แล้ว');
-      if (row.status === 'rejected') throw new Error('รายการนี้ถูกปฏิเสธแล้ว');
+      if (row.status === 'erp_issued') throw new AppError('ไม่สามารถปฏิเสธรายการที่เบิก ERP แล้ว');
+      if (row.status === 'rejected') throw new AppError('รายการนี้ถูกปฏิเสธแล้ว');
 
       await client.query(
         `UPDATE material_requests SET status = 'rejected', updated_at = now() WHERE id = $1`,

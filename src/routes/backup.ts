@@ -2,8 +2,9 @@ import crypto from 'node:crypto';
 
 import { Elysia } from 'elysia';
 
-import { authPlugin } from '../auth';
-import { query } from '../db';
+import { authPlugin } from '../shared/auth-guard';
+import { errText } from '../shared/errors';
+import { query } from '../db/client';
 import {
   createBackup,
   createNasToken,
@@ -53,7 +54,7 @@ export const backupRoutes = new Elysia()
       });
     } catch (err) {
       set.status = 500;
-      return { message: err instanceof Error ? err.message : 'สำรองข้อมูลไม่สำเร็จ' };
+      return { message: errText(err, 'สำรองข้อมูลไม่สำเร็จ') };
     }
   })
   .get('/api/maintenance-control/nas/backup', async ({ request, set }) => {
@@ -112,7 +113,7 @@ export const backupRoutes = new Elysia()
       });
     } catch (err) {
       set.status = 500;
-      return { message: err instanceof Error ? err.message : 'Backup failed' };
+      return { message: errText(err, 'Backup failed') };
     }
   })
   .get('/api/nas-tokens', async ({ set, user }) => {

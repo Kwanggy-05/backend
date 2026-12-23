@@ -59,3 +59,17 @@ export function formatDurationText(hoursValue: number) {
   if (days > 0) return `${days} วัน ${fmt(remaining)} ชม.`;
   return `${fmt(hours)} ชม.`;
 }
+
+/** Reads a date-time field from the frontend, which is always Thai time. */
+export function parseLocalDateTime(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return new Date();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}:00+07:00`);
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}+07:00`);
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+}

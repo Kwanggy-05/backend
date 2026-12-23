@@ -2,14 +2,14 @@ import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { afterAll } from 'bun:test';
 
-import pool from '../../src/db';
-import { app } from '../../src/index';
+import pool from '../../src/db/client';
+import { app } from '../../src/app';
 import { hashPassword } from '../../src/auth';
 
 // ---------------------------------------------------------------- safety
 
 // Checked while loading, so with any other database not a single test or setup step runs.
-// src/db.ts prefers DATABASE_URL over every other setting, so this is the one that counts.
+// src/config/env.ts prefers DATABASE_URL over every other setting, so this is the one that counts.
 if (!/^postgresql:\/\/postgres@127\.0\.0\.1:55432\/servicedc_test_/.test(process.env.DATABASE_URL ?? '')) {
   throw new Error('These tests change data. Start them with "bun run test", which uses a temporary database.');
 }

@@ -9,17 +9,13 @@ import type {
   SettingsPmPlan,
 } from '../types';
 
-import { query, withTransaction } from '../db';
-import { formatDateParts } from '../lib/format';
+import { query, withTransaction } from '../db/client';
 
-import {
-  audit,
-  errText,
-  nextTicketNo,
-  parseLocalDateTime,
-  requireActor,
-  type ActionResult,
-} from './helpers';
+import { audit } from '../shared/audit';
+import { requireActor } from '../shared/auth-guard';
+import { nextTicketNo } from '../shared/doc-number';
+import { AppError, errText, type ActionResult } from '../shared/errors';
+import { formatDateParts, parseLocalDateTime } from '../shared/format';
 
 // ----------------------------------------------------------------------
 
@@ -584,7 +580,7 @@ export async function generateDuePmTickets(user: McUser | null) {
          ORDER BY CASE WHEN code = 'JOB-PM-ASRS' THEN 0 ELSE 1 END, sort_order, code
          LIMIT 1`
       );
-      if (catRes.rowCount === 0) throw new Error('ไม่พบประเภทงานสำหรับใบงาน PM');
+      if (catRes.rowCount === 0) throw new AppError('ไม่พบประเภทงานสำหรับใบงาน PM');
       const category = catRes.rows[0];
 
       let sectionId = actorUser.sectionId;

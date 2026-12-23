@@ -1,9 +1,10 @@
 import type { McUser, NotificationItem } from '../types';
 
-import { query } from '../db';
-import { formatBuddhistMinutes } from '../lib/format';
+import { query } from '../db/client';
 
-import { errText, requireActor } from './helpers';
+import { requireActor } from '../shared/auth-guard';
+import { errText } from '../shared/errors';
+import { formatBuddhistMinutes } from '../shared/format';
 
 // ----------------------------------------------------------------------
 

@@ -12,26 +12,17 @@ import type {
 
 import type { PoolClient } from 'pg';
 
-import { query, withTransaction } from '../db';
+import { query, withTransaction } from '../db/client';
 import { ALL_BRANCHES, isKnownBranch } from '../lib/branches';
-import { formatBuddhistFull, formatBuddhistMinutes } from '../lib/format';
 import { calculatePartCost, DEFAULT_STORAGE_LOCATION, type SparePartPriceMode } from '../lib/spare-part-pricing';
 
-import {
-  audit,
-  errText,
-  formFile,
-  formFiles,
-  formString,
-  isFileEntry,
-  nextReturnDocNo,
-  nextStockReceiveRef,
-  nextTransferDocNo,
-  parseLocalDateTime,
-  requireActor,
-  saveImageFile,
-  validateImageFile,
-} from './helpers';
+import { audit } from '../shared/audit';
+import { requireActor } from '../shared/auth-guard';
+import { nextReturnDocNo, nextStockReceiveRef, nextTransferDocNo } from '../shared/doc-number';
+import { AppError, errText } from '../shared/errors';
+import { formFile, formFiles, formString, isFileEntry } from '../shared/form-data';
+import { formatBuddhistFull, formatBuddhistMinutes, parseLocalDateTime } from '../shared/format';
+import { saveImageFile, validateImageFile } from '../shared/uploads';
 
 // ----------------------------------------------------------------------
 
@@ -438,7 +429,7 @@ export async function receiveStockByBarcode(user: McUser | null, barcode: string
          FOR UPDATE OF p`,
         [code]
       );
-      if (partRes.rowCount === 0) throw new Error('ไม่พบบาร์โค้ดหรือรหัสอะไหล่');
+      if (partRes.rowCount === 0) throw new AppError('ไม่พบบาร์โค้ดหรือรหัสอะไหล่');
       const part = partRes.rows[0];
       const newQty = part.stock_qty + 1;
       const refDoc = await nextStockReceiveRef(client);
@@ -499,7 +490,7 @@ export async function receiveStockBatch(user: McUser | null, payload: { barcode:
          FOR UPDATE OF p`,
         [code]
       );
-      if (partRes.rowCount === 0) throw new Error('ไม่พบบาร์โค้ดหรือรหัสอะไหล่');
+      if (partRes.rowCount === 0) throw new AppError('ไม่พบบาร์โค้ดหรือรหัสอะไหล่');
       const part = partRes.rows[0];
       const newQty = part.stock_qty + qty;
       const finalRefDoc = refDoc ?? (await nextStockReceiveRef(client));
@@ -616,12 +607,12 @@ export async function createSparePart(user: McUser | null, payload: {
       const categoryIdRaw = (payload.categoryId ?? '').trim();
       if (categoryIdRaw) {
         categoryId = Number(categoryIdRaw);
-        if (!Number.isInteger(categoryId)) throw new Error('หมวดอะไหล่ไม่ถูกต้อง');
+        if (!Number.isInteger(categoryId)) throw new AppError('หมวดอะไหล่ไม่ถูกต้อง');
         const catRes = await client.query<{ name: string }>(
           `SELECT name FROM master_data WHERE id = $1 AND group_code = 'part_category' AND is_active LIMIT 1`,
           [categoryId]
         );
-        if (catRes.rowCount === 0) throw new Error('ไม่พบหมวดอะไหล่ที่เลือก');
+        if (catRes.rowCount === 0) throw new AppError('ไม่พบหมวดอะไหล่ที่เลือก');
         categoryName = catRes.rows[0].name;
       }
 
@@ -635,7 +626,7 @@ export async function createSparePart(user: McUser | null, payload: {
       );
       if ((dupRes.rowCount ?? 0) > 0) {
         const dup = dupRes.rows[0];
-        throw new Error(dup.code === code ? 'รหัสอะไหล่นี้มีอยู่แล้ว' : 'บาร์โค้ดนี้มีอยู่แล้ว');
+        throw new AppError(dup.code === code ? 'รหัสอะไหล่นี้มีอยู่แล้ว' : 'บาร์โค้ดนี้มีอยู่แล้ว');
       }
 
       const savedImage = imageFile ? await saveImageFile(imageFile, 'spare-parts') : null;
@@ -737,23 +728,23 @@ export async function createSparePart(user: McUser | null, payload: {
 
 
 function parseItemsPayload(raw: string) {
-  if (!raw) throw new Error('กรุณาเพิ่มรายการอะไหล่');
+  if (!raw) throw new AppError('กรุณาเพิ่มรายการอะไหล่');
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error('รายการอะไหล่ไม่ถูกต้อง');
+    throw new AppError('รายการอะไหล่ไม่ถูกต้อง');
   }
-  if (!Array.isArray(parsed)) throw new Error('รายการอะไหล่ไม่ถูกต้อง');
+  if (!Array.isArray(parsed)) throw new AppError('รายการอะไหล่ไม่ถูกต้อง');
   const items: { partId: number; qty: number }[] = [];
   for (const entry of parsed) {
     const partId = Number((entry as { partId?: unknown })?.partId);
     const qty = Math.floor(Number((entry as { qty?: unknown })?.qty));
-    if (!Number.isInteger(partId) || partId <= 0) throw new Error('รหัสอะไหล่ในรายการไม่ถูกต้อง');
-    if (!Number.isFinite(qty) || qty <= 0) throw new Error('จำนวนอะไหล่ต้องมากกว่า 0');
+    if (!Number.isInteger(partId) || partId <= 0) throw new AppError('รหัสอะไหล่ในรายการไม่ถูกต้อง');
+    if (!Number.isFinite(qty) || qty <= 0) throw new AppError('จำนวนอะไหล่ต้องมากกว่า 0');
     items.push({ partId, qty });
   }
-  if (items.length === 0) throw new Error('กรุณาเพิ่มรายการอะไหล่');
+  if (items.length === 0) throw new AppError('กรุณาเพิ่มรายการอะไหล่');
   return items;
 }
 
@@ -833,16 +824,16 @@ export async function createStockTransfer(user: McUser | null, formData: FormDat
         [partIds]
       );
       const partMap = new Map(partsRes.rows.map((p) => [Number(p.id), p]));
-      if (partMap.size !== partIds.length) throw new Error('ไม่พบอะไหล่บางรายการในสต๊อก');
+      if (partMap.size !== partIds.length) throw new AppError('ไม่พบอะไหล่บางรายการในสต๊อก');
 
       const lineItems = [];
       let totalQty = 0;
       let totalAmount = 0;
       for (const [partId, qty] of merged) {
         const part = partMap.get(partId);
-        if (!part) throw new Error('ไม่พบอะไหล่ในรายการ');
+        if (!part) throw new AppError('ไม่พบอะไหล่ในรายการ');
         if (part.stock_qty < qty) {
-          throw new Error(`สต๊อก ${part.code} ไม่เพียงพอ (คงเหลือ ${part.stock_qty})`);
+          throw new AppError(`สต๊อก ${part.code} ไม่เพียงพอ (คงเหลือ ${part.stock_qty})`);
         }
         const unitCost = Number(part.cost_per_unit);
         const amount = qty * unitCost;
@@ -924,7 +915,7 @@ export async function createStockTransfer(user: McUser | null, formData: FormDat
           [line.part.id, line.qty]
         );
         const balanceAfter = updRes.rows[0]?.stock_qty ?? 0;
-        if (balanceAfter < 0) throw new Error(`สต๊อก ${line.part.code} ไม่เพียงพอ`);
+        if (balanceAfter < 0) throw new AppError(`สต๊อก ${line.part.code} ไม่เพียงพอ`);
 
         await client.query(
           `INSERT INTO stock_movements (
@@ -1023,15 +1014,15 @@ export async function createStockReturn(user: McUser | null, formData: FormData)
          FOR UPDATE`,
         [refDocNo]
       );
-      if (docRes.rowCount === 0) throw new Error('ไม่พบเอกสารอ้างอิง');
+      if (docRes.rowCount === 0) throw new AppError('ไม่พบเอกสารอ้างอิง');
       const doc = docRes.rows[0];
-      if (doc.status !== 'confirmed') throw new Error('เอกสารนี้ไม่อยู่ในสถานะที่ยืนยันแล้ว');
+      if (doc.status !== 'confirmed') throw new AppError('เอกสารนี้ไม่อยู่ในสถานะที่ยืนยันแล้ว');
 
       if (returnType === 'loan_return' && doc.mode !== 'loan') {
-        throw new Error('เอกสารนี้ไม่ใช่รายการยืมทดสอบ');
+        throw new AppError('เอกสารนี้ไม่ใช่รายการยืมทดสอบ');
       }
       if (returnType === 'assembly_receive' && doc.mode !== 'assembly') {
-        throw new Error('เอกสารนี้ไม่ใช่รายการนำไปประกอบ');
+        throw new AppError('เอกสารนี้ไม่ใช่รายการนำไปประกอบ');
       }
 
       const docItemsRes = await client.query<{
@@ -1073,11 +1064,11 @@ export async function createStockReturn(user: McUser | null, formData: FormData)
 
       for (const [partId, qty] of merged) {
         const docItem = docItems.get(partId);
-        if (!docItem) throw new Error('มีรายการอะไหล่ที่ไม่อยู่ในเอกสารอ้างอิง');
+        if (!docItem) throw new AppError('มีรายการอะไหล่ที่ไม่อยู่ในเอกสารอ้างอิง');
         const alreadyReturned = returnedMap.get(partId) ?? 0;
         const remaining = docItem.qty - alreadyReturned;
         if (qty > remaining) {
-          throw new Error(`จำนวนคืนของ ${docItem.part_code} เกินยอดคงค้าง (เหลือ ${remaining})`);
+          throw new AppError(`จำนวนคืนของ ${docItem.part_code} เกินยอดคงค้าง (เหลือ ${remaining})`);
         }
         lines.push({
           partId,
@@ -1127,7 +1118,7 @@ export async function createStockReturn(user: McUser | null, formData: FormData)
            RETURNING stock_qty`,
           [line.partId, line.qty]
         );
-        if (updRes.rowCount === 0) throw new Error(`ไม่พบอะไหล่ ${line.partCode} ในคลัง`);
+        if (updRes.rowCount === 0) throw new AppError(`ไม่พบอะไหล่ ${line.partCode} ในคลัง`);
         const balanceAfter = updRes.rows[0].stock_qty;
         totalQty += line.qty;
 

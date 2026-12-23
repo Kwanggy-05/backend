@@ -11,27 +11,21 @@ import type {
   VendorDetailsPayload,
 } from '../types';
 
-import { query, withTransaction } from '../db';
+import { query, withTransaction } from '../db/client';
+
+import { audit } from '../shared/audit';
+import { requireActor } from '../shared/auth-guard';
+import { nextTicketNo } from '../shared/doc-number';
+import { AppError, errText, type ActionResult } from '../shared/errors';
+import { formFile, formFiles, formString } from '../shared/form-data';
 import {
   formatBuddhistFull,
   formatBuddhistMinutes,
   formatBuddhistShort,
   formatDurationText,
-} from '../lib/format';
-
-import {
-  audit,
-  errText,
-  formFile,
-  formFiles,
-  formString,
-  nextTicketNo,
   parseLocalDateTime,
-  requireActor,
-  saveImageFile,
-  validateImageFile,
-  type ActionResult,
-} from './helpers';
+} from '../shared/format';
+import { saveImageFile, validateImageFile } from '../shared/uploads';
 
 // ----------------------------------------------------------------------
 
@@ -402,7 +396,7 @@ export async function createTicket(user: McUser | null, formData: FormData): Pro
          LIMIT 1`,
         [categoryId]
       );
-      if (categoryRes.rowCount === 0) throw new Error('ไม่พบประเภทงานที่เลือก');
+      if (categoryRes.rowCount === 0) throw new AppError('ไม่พบประเภทงานที่เลือก');
       const category = categoryRes.rows[0];
 
       let zoneIdNum: number | null = null;
@@ -411,7 +405,7 @@ export async function createTicket(user: McUser | null, formData: FormData): Pro
           `SELECT id FROM master_data WHERE id = $1 AND group_code = 'zone' AND is_active`,
           [zoneId]
         );
-        if (zoneRes.rowCount === 0) throw new Error('ไม่พบโซนที่เลือก');
+        if (zoneRes.rowCount === 0) throw new AppError('ไม่พบโซนที่เลือก');
         zoneIdNum = zoneId;
       }
 
@@ -423,7 +417,7 @@ export async function createTicket(user: McUser | null, formData: FormData): Pro
           `SELECT id, asset_code, name FROM assets WHERE id = $1 AND is_active LIMIT 1`,
           [assetId]
         );
-        if (assetRes.rowCount === 0) throw new Error('ไม่พบอุปกรณ์ที่เลือก');
+        if (assetRes.rowCount === 0) throw new AppError('ไม่พบอุปกรณ์ที่เลือก');
         assetIdNum = assetRes.rows[0].id;
         assetCode = assetRes.rows[0].asset_code;
         if (!deviceName) deviceName = assetRes.rows[0].name;
@@ -545,12 +539,12 @@ export async function updateTicketStatus(user: McUser | null, ticketNo: string, 
         `SELECT id, status::text AS status FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
 
       if (row.status !== nextStatus) {
         if (!ALLOWED_STATUS_TRANSITIONS[row.status].includes(nextStatus)) {
-          throw new Error(
+          throw new AppError(
             `ไม่สามารถเปลี่ยนสถานะจาก "${STATUS_LABELS[row.status]}" เป็น "${STATUS_LABELS[nextStatus]}" ได้ตามขั้นตอนงาน`
           );
         }
@@ -653,14 +647,14 @@ export async function updateTicketDetails(user: McUser | null, ticketNo: string,
         `SELECT id FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const ticketId = ticketRes.rows[0].id;
 
       const categoryRes = await client.query<{ id: number }>(
         `SELECT id FROM master_data WHERE id = $1 AND group_code = 'job_category' AND is_active`,
         [categoryId]
       );
-      if (categoryRes.rowCount === 0) throw new Error('ไม่พบประเภทงานที่เลือก');
+      if (categoryRes.rowCount === 0) throw new AppError('ไม่พบประเภทงานที่เลือก');
 
       let zoneIdNum: number | null = null;
       if (zoneId !== null) {
@@ -668,7 +662,7 @@ export async function updateTicketDetails(user: McUser | null, ticketNo: string,
           `SELECT id FROM master_data WHERE id = $1 AND group_code = 'zone' AND is_active`,
           [zoneId]
         );
-        if (zoneRes.rowCount === 0) throw new Error('ไม่พบโซนที่เลือก');
+        if (zoneRes.rowCount === 0) throw new AppError('ไม่พบโซนที่เลือก');
         zoneIdNum = zoneId;
       }
 
@@ -679,7 +673,7 @@ export async function updateTicketDetails(user: McUser | null, ticketNo: string,
           `SELECT id, asset_code FROM assets WHERE id = $1 AND is_active LIMIT 1`,
           [assetId]
         );
-        if (assetRes.rowCount === 0) throw new Error('ไม่พบอุปกรณ์ที่เลือก');
+        if (assetRes.rowCount === 0) throw new AppError('ไม่พบอุปกรณ์ที่เลือก');
         assetIdNum = assetRes.rows[0].id;
         assetCode = assetRes.rows[0].asset_code;
       }
@@ -746,13 +740,13 @@ export async function acceptTicket(user: McUser | null, ticketNo: string) {
          FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status === 'closed' || row.status === 'cancelled') {
-        throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+        throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
       if (row.technician_id !== null && Number(row.technician_id) !== actorUser.id) {
-        throw new Error('งานนี้มีช่างผู้รับผิดชอบแล้ว');
+        throw new AppError('งานนี้มีช่างผู้รับผิดชอบแล้ว');
       }
 
       const nextStatus: TicketStatus = row.status === 'waiting' ? 'accepted' : row.status;
@@ -813,10 +807,10 @@ export async function assignTicket(user: McUser | null, ticketNo: string, techni
         `SELECT id, status::text AS status FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status === 'closed' || row.status === 'cancelled') {
-        throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+        throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
 
       const techRes = await client.query<{ id: number; full_name: string; phone: string | null }>(
@@ -825,7 +819,7 @@ export async function assignTicket(user: McUser | null, ticketNo: string, techni
          LIMIT 1`,
         [techId]
       );
-      if (techRes.rowCount === 0) throw new Error('ไม่พบช่างผู้รับผิดชอบ');
+      if (techRes.rowCount === 0) throw new AppError('ไม่พบช่างผู้รับผิดชอบ');
       const tech = techRes.rows[0];
 
       const nextStatus: TicketStatus = row.status === 'waiting' ? 'accepted' : row.status;
@@ -889,10 +883,10 @@ export async function cancelTicket(user: McUser | null, ticketNo: string, reason
         `SELECT id, status::text AS status FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status === 'closed' || row.status === 'cancelled') {
-        throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+        throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
 
       await client.query(
@@ -951,10 +945,10 @@ export async function saveTicketExpenses(user: McUser | null, ticketNo: string, 
         `SELECT id, status::text AS status, vendor_cost FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status === 'closed' || row.status === 'cancelled') {
-        throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+        throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
 
       const vendorCost = Number(row.vendor_cost ?? 0);
@@ -1009,10 +1003,10 @@ export async function addRepairDetailLog(user: McUser | null, ticketNo: string, 
         `SELECT id, status::text AS status FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status === 'closed' || row.status === 'cancelled') {
-        throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+        throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
 
       const inserted = await client.query<{ id: number; logged_at: Date }>(
@@ -1051,10 +1045,10 @@ export async function saveRepairTeam(user: McUser | null, ticketNo: string, work
         `SELECT id, status::text AS status FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status === 'closed' || row.status === 'cancelled') {
-        throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+        throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
 
       await client.query(
@@ -1105,10 +1099,10 @@ export async function saveVendorDetails(user: McUser | null, ticketNo: string, p
         `SELECT id, status::text AS status FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status === 'closed' || row.status === 'cancelled') {
-        throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+        throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
 
       await client.query(
@@ -1174,10 +1168,10 @@ export async function saveReplacementDetails(user: McUser | null, ticketNo: stri
         `SELECT id, status::text AS status FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status !== 'need_replace') {
-        throw new Error('บันทึกรายละเอียดต้องเปลี่ยนใหม่ได้เฉพาะสถานะ "ต้องเปลี่ยนใหม่" เท่านั้น');
+        throw new AppError('บันทึกรายละเอียดต้องเปลี่ยนใหม่ได้เฉพาะสถานะ "ต้องเปลี่ยนใหม่" เท่านั้น');
       }
 
       await client.query(
@@ -1234,13 +1228,13 @@ export async function submitRepairToReporter(user: McUser | null, ticketNo: stri
          FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status === 'closed' || row.status === 'cancelled') {
-        throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+        throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
       if (row.status !== 'done' && row.status !== 'need_replace') {
-        throw new Error('กรุณาบันทึกผลการซ่อมเป็น "ซ่อมเสร็จ" หรือ "ต้องเปลี่ยนใหม่" ก่อนส่งตรวจรับ');
+        throw new AppError('กรุณาบันทึกผลการซ่อมเป็น "ซ่อมเสร็จ" หรือ "ต้องเปลี่ยนใหม่" ก่อนส่งตรวจรับ');
       }
 
       const existingPhotoRes = await client.query<{ count: number }>(
@@ -1251,7 +1245,7 @@ export async function submitRepairToReporter(user: McUser | null, ticketNo: stri
       );
       const existingClosingCount = Number(existingPhotoRes.rows[0]?.count ?? 0);
       if (existingClosingCount + photoFiles.length === 0) {
-        throw new Error('กรุณาแนบรูปหลังซ่อมอย่างน้อย 1 รูปก่อนส่งตรวจรับ');
+        throw new AppError('กรุณาแนบรูปหลังซ่อมอย่างน้อย 1 รูปก่อนส่งตรวจรับ');
       }
 
       const repairResult =
@@ -1374,16 +1368,16 @@ export async function submitReporterInspection(user: McUser | null, ticketNo: st
          FROM tickets WHERE ticket_no = $1 FOR UPDATE`,
         [ticketNo]
       );
-      if (ticketRes.rowCount === 0) throw new Error('ไม่พบใบแจ้งซ่อม');
+      if (ticketRes.rowCount === 0) throw new AppError('ไม่พบใบแจ้งซ่อม');
       const row = ticketRes.rows[0];
       if (row.status !== 'waiting_inspect') {
-        throw new Error('ตรวจรับได้เฉพาะใบงานสถานะ "รอตรวจรับ" เท่านั้น');
+        throw new AppError('ตรวจรับได้เฉพาะใบงานสถานะ "รอตรวจรับ" เท่านั้น');
       }
 
       const isReporter = row.reporter_id !== null && Number(row.reporter_id) === actorUser.id;
       const isStaff = actorUser.roles.technician || actorUser.roles.supervisor || actorUser.roles.admin;
       if (!isReporter && !isStaff) {
-        throw new Error('เฉพาะผู้แจ้งหรือช่าง/ผู้ดูแลระบบเท่านั้นที่ลงนามตรวจรับได้');
+        throw new AppError('เฉพาะผู้แจ้งหรือช่าง/ผู้ดูแลระบบเท่านั้นที่ลงนามตรวจรับได้');
       }
 
       const savedSignature = await saveImageFile(signatureFile, `tickets/${ticketNo}/inspection`);

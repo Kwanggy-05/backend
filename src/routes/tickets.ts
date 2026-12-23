@@ -7,7 +7,7 @@ import type {
 
 import { Elysia } from 'elysia';
 
-import { authPlugin } from '../auth';
+import { authPlugin } from '../shared/auth-guard';
 import {
   acceptTicket,
   addRepairDetailLog,

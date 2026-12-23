@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { row, rows } from './support';
-import { withTransaction } from '../../src/db';
+import { withTransaction } from '../../src/db/client';
 
 const insert = `INSERT INTO app_settings (key, value) VALUES ('tx-test', '1'::jsonb)`;
 const saved = async () => (await row(`SELECT count(*)::int AS n FROM app_settings WHERE key = 'tx-test'`)).n;

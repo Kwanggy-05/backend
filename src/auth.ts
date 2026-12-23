@@ -1,9 +1,8 @@
 import type { McUser, AuthUserPayload } from './types';
 
 import crypto from 'node:crypto';
-import { Elysia } from 'elysia';
 
-import { query } from './db';
+import { query } from './db/client';
 
 export type { McRole, McUser, AuthUserPayload } from './types';
 
@@ -184,8 +183,3 @@ export function toAuthUserPayload(user: McUser): AuthUserPayload {
     roleLabel: roleLabelFor(user),
   };
 }
-
-export const authPlugin = new Elysia({ name: 'auth' }).derive(
-  { as: 'scoped' },
-  async ({ request }) => ({ user: await getCurrentUser(request) })
-);

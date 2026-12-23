@@ -2,7 +2,7 @@ import type { MemberFormInput } from '../types';
 
 import { Elysia } from 'elysia';
 
-import { authPlugin } from '../auth';
+import { authPlugin } from '../shared/auth-guard';
 import {
   createMember,
   fetchMemberPresence,

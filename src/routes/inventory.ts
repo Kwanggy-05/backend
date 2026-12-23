@@ -3,8 +3,9 @@ import type { StockReportFilters } from '../types';
 
 import { Elysia } from 'elysia';
 
-import { authPlugin } from '../auth';
-import { formFile, formString } from '../services/helpers';
+import { authPlugin } from '../shared/auth-guard';
+import { errText } from '../shared/errors';
+import { formFile, formString } from '../shared/form-data';
 import {
   createSparePart,
   createStockReturn,
@@ -51,7 +52,7 @@ export const inventoryRoutes = new Elysia()
       return await getStockReport((body ?? {}) as StockReportFilters);
     } catch (err) {
       set.status = 500;
-      return { message: err instanceof Error ? err.message : 'โหลดรายงานสต็อกไม่สำเร็จ' };
+      return { message: errText(err, 'โหลดรายงานสต็อกไม่สำเร็จ') };
     }
   })
   .post(
