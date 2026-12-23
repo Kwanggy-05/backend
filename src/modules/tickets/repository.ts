@@ -583,3 +583,15 @@ export async function setClosed(db: Queryable, ticketId: string, by: McUser) {
     [ticketId, by.id, by.fullName]
   );
 }
+
+export async function addPartsCost(db: Queryable, ticketId: string, cost: number) {
+  await db.query(
+    `UPDATE tickets SET parts_cost = parts_cost + $2, updated_at = now() WHERE id = $1`,
+    [ticketId, cost]
+  );
+}
+
+/** Back to repairing after waiting for parts. */
+export async function resumeRepair(db: Queryable, ticketId: string) {
+  await db.query(`UPDATE tickets SET status = 'repairing' WHERE id = $1`, [ticketId]);
+}

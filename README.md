@@ -68,7 +68,6 @@ backend/
 │  ├─ shared/           # สิทธิ์, error, audit log, เลขเอกสาร, รูป, วันที่
 │  ├─ auth.ts           # รหัสผ่านและ session
 │  ├─ types.ts          # ชนิดข้อมูลที่ส่งให้หน้าจอ
-│  ├─ lib/              # สาขา, คำนวณราคาอะไหล่
 │  ├─ modules/          # แต่ละเรื่องอยู่ในโฟลเดอร์ของตัวเอง ต้นแบบคือ tickets/
 │  ├─ services/         # logic และ SQL ของเรื่องที่ยังไม่ย้าย
 │  └─ routes/           # รับส่ง HTTP ของเรื่องที่ยังไม่ย้าย
@@ -93,7 +92,11 @@ backend/
 | `mapper.ts` | แปลงข้อมูลจาก database เป็นข้อมูลที่ส่งหน้าจอ |
 | `workflow.ts` | (เฉพาะ tickets) สถานะไหนไปสถานะไหนได้ |
 
-`tests/structure.test.mts` คอยตรวจว่า SQL อยู่ใน repository เท่านั้น และ routes ไม่ข้าม service
+เรื่องใหญ่แยก service และ repository ย่อยได้ เช่น `inventory/transfer.service.ts`
+
+สต๊อกเปลี่ยนได้ที่เดียวคือ `moveStock()` ใน `inventory/parts.repository.ts` ซึ่งปรับยอดและบันทึกการเคลื่อนไหวพร้อมกันเสมอ
+
+`tests/structure.test.mts` คอยตรวจกติกาเหล่านี้
 
 ### Error
 

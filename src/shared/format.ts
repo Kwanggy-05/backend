@@ -73,3 +73,7 @@ export function parseLocalDateTime(value: string) {
   const parsed = new Date(trimmed);
   return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
 }
+
+/** Today's date in Thailand, as YYYY-MM-DD. */
+export const bangkokToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());

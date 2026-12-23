@@ -10,7 +10,8 @@ const files = await Promise.all(
     return { path: path.replaceAll('\\', '/'), code, imports };
   })
 );
-const named = (name: string) => files.filter((f) => f.path.endsWith(`/${name}.ts`));
+// Larger modules have several of a kind, such as parts.repository.ts.
+const named = (name: string) => files.filter((f) => new RegExp(`[/.]${name}\\.ts$`).test(f.path));
 const SQL = /\b(SELECT\s|INSERT INTO|UPDATE \w+\s+SET|DELETE FROM)/;
 
 /** Files breaking a rule; naming them makes the failure readable. */
@@ -35,4 +36,13 @@ test('only routes know about HTTP', () => {
 
 test('repositories do not make decisions for the user', () => {
   expect(breaking(named('repository'), (f) => /AppError|requireRole/.test(f.code))).toEqual([]);
+});
+
+test('stock changes in one place only', () => {
+  const writers = breaking(files, (f) => /UPDATE spare_parts|INSERT INTO stock_movements/.test(f.code));
+  expect(writers).toEqual(['src/modules/inventory/parts.repository.ts']);
+});
+
+test('read handlers are async, or their errors would escape', () => {
+  expect(breaking(named('routes'), (f) => /\.get\([^,]+,\s*\(/.test(f.code))).toEqual([]);
 });

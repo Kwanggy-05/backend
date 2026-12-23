@@ -9,6 +9,7 @@ import type {
   TicketExpenseType,
   TicketFormOptions,
   TicketPhoto,
+  TicketStatus,
   ReplacementDetailsPayload,
   UpdateTicketDetailsPayload,
   VendorDetailsPayload,
@@ -16,7 +17,7 @@ import type {
 
 import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
-import { requireRole } from '../../shared/auth-guard';
+import { REPAIR_STAFF, requireRole } from '../../shared/auth-guard';
 import { nextTicketNo } from '../../shared/doc-number';
 import { AppError } from '../../shared/errors';
 import { formatBuddhistFull, parseLocalDateTime } from '../../shared/format';
@@ -34,8 +35,6 @@ import {
   statusLabel,
   statusOnceTaken,
 } from './workflow';
-
-const REPAIR_STAFF = ['technician', 'supervisor', 'admin'] as const;
 
 // ---------------------------------------------------------------- reading
 
@@ -207,7 +206,7 @@ export async function createTicket(user: McUser | null, input: NewTicketInput) {
 // ---------------------------------------------------------------- who does the work
 
 export async function acceptTicket(user: McUser | null, ticketNo: string) {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
 
   const status = await changeOpenTicket(ticketNo, async (client, ticket) => {
     if (ticket.technicianId !== null && ticket.technicianId !== actor.id) {
@@ -288,7 +287,7 @@ export async function assignTicket(
 // ---------------------------------------------------------------- doing the work
 
 export async function updateTicketStatus(user: McUser | null, ticketNo: string, status: string) {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
   const next = parseStatus(status);
 
   await changeTicket(ticketNo, async (client, ticket) => {
@@ -356,7 +355,7 @@ export async function addRepairDetailLog(
   ticketNo: string,
   detail: string | undefined
 ): Promise<{ log: RepairLog }> {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
   const cleaned = text(detail);
   if (!cleaned) throw new AppError('กรุณาระบุรายละเอียดการซ่อม');
 
@@ -373,7 +372,7 @@ export async function saveRepairTeam(
   ticketNo: string,
   input: { workingWith?: string; serviceReceiver?: string }
 ) {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
   const workingWith = textOrNull(input.workingWith);
   const serviceReceiver = textOrNull(input.serviceReceiver);
 
@@ -397,7 +396,7 @@ export async function saveTicketExpenses(
   ticketNo: string,
   items: TicketExpenseInput[]
 ) {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
 
   const totals: Record<TicketExpenseType, number> = { labor: 0, external: 0, travel: 0, other: 0 };
   const cleaned = items.map((item) => {
@@ -432,7 +431,7 @@ export async function saveVendorDetails(
   ticketNo: string,
   input: Partial<VendorDetailsPayload>
 ) {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
   const name = text(input.vendorName);
   if (!name) throw new AppError('กรุณาระบุชื่อผู้รับเหมา');
   const vendor = {
@@ -470,7 +469,7 @@ export async function saveReplacementDetails(
   ticketNo: string,
   input: Partial<ReplacementDetailsPayload>
 ) {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
   const reason = text(input.reason);
   if (!reason) throw new AppError('กรุณาระบุสาเหตุที่ซ่อมไม่ได้');
   const replacement = {
@@ -495,10 +494,33 @@ export async function saveReplacementDetails(
   };
 }
 
+/**
+ * Books issued parts on a ticket, as part of the caller's transaction. A ticket that was
+ * waiting for parts goes back to repairing. Returns the status it ends up with.
+ */
+export async function recordIssuedParts(
+  client: PoolClient,
+  ticket: { id: string; status: TicketStatus },
+  issued: { cost: number; by: McUser; note: string }
+): Promise<TicketStatus> {
+  await repo.addPartsCost(client, ticket.id, issued.cost);
+  if (ticket.status !== 'waiting_parts') return ticket.status;
+
+  await repo.resumeRepair(client, ticket.id);
+  await repo.insertHistory(client, {
+    ticketId: ticket.id,
+    from: 'waiting_parts',
+    to: 'repairing',
+    by: issued.by,
+    note: issued.note,
+  });
+  return 'repairing';
+}
+
 // ---------------------------------------------------------------- finishing
 
 export async function submitRepairToReporter(user: McUser | null, ticketNo: string, photos: File[]) {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
   photos.forEach(validateImageFile);
 
   const added = await changeOpenTicket(ticketNo, async (client, ticket) => {
@@ -625,7 +647,7 @@ export async function submitReporterInspection(
 }
 
 export async function cancelTicket(user: McUser | null, ticketNo: string, reason: string | undefined) {
-  const actor = requireRole(user, [...REPAIR_STAFF]);
+  const actor = requireRole(user, REPAIR_STAFF);
   const cleaned = text(reason);
   if (!cleaned) throw new AppError('กรุณาระบุเหตุผลการยกเลิก');
 

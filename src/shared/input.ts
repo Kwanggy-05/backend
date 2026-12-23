@@ -25,3 +25,10 @@ export function amount(value: unknown, message: string) {
   if (!Number.isFinite(number) || number < 0) throw new AppError(message);
   return number;
 }
+
+/** A whole number of at least 1; decimals are cut off. */
+export function positiveInteger(value: unknown, message: string) {
+  const number = Math.floor(Number(value));
+  if (!Number.isFinite(number) || number <= 0) throw new AppError(message);
+  return number;
+}
