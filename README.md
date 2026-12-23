@@ -189,9 +189,9 @@ backend/
 
 - ติดตั้งด้วย `bun run db:setup` รายละเอียดตารางอยู่ใน `DATABASE_README.md`
 - `scripts/ensure-demo-user.mjs` — สร้าง/อัปเดตบัญชี demo
-- `scripts/import-mock-data.mjs`, `scripts/apply-data-fixes.mjs` — สคริปต์จัดการข้อมูล
+- `scripts/apply-data-fixes.mjs` — เติมข้อมูลหลักให้ database รุ่นเก่า (ติดตั้งใหม่ไม่ต้องใช้)
 - สคริปต์อ่านค่า DB จาก `.env` อัตโนมัติ (สามารถส่งผ่าน env ของ shell ได้เช่นกัน)
-- รันสคริปต์ด้วย `bun scripts/<script>.mjs` (หรือ `node --experimental-strip-types` สำหรับ `import-mock-data.mjs` ที่ import ไฟล์ `.ts`)
+- รันสคริปต์ด้วย `bun scripts/<script>.mjs`
 
 ## Tests
 
