@@ -428,19 +428,17 @@ describe('cancel', () => {
   });
 });
 
-// Bugs that were already in the code before restructuring. PostgreSQL returns ids as text
-// ("12") while the signed-in user has a number (12), so comparing them never matches.
-// `test.failing` turns red once the bug is fixed: then change it to a normal test.
-describe('known bugs', () => {
-  test.failing('the reporter can sign off their own ticket', async () => {
+// PostgreSQL returns ids as text ("12") while the signed-in user has a number (12).
+describe('recognising the person behind an id', () => {
+  test('the reporter can sign off their own ticket', async () => {
     const no = await ticketIn('waiting_inspect');
     const res = await act(reporter, 'POST', no, 'inspection', form({ result: 'accepted', signature: photo() }));
-    expect(res.body).toMatchObject({ ok: true, status: 'closed' });
+    expect(res.body).toMatchObject({ ok: true, status: 'closed', signerName: 'K-REPORTER' });
   });
 
-  test.failing('a technician can accept a ticket that is already theirs', async () => {
+  test('a technician can accept a ticket that is already theirs', async () => {
     const no = await ticketIn('waiting');
     await act(tech, 'POST', no, 'accept');
-    expect((await act(tech, 'POST', no, 'accept')).body.ok).toBe(true);
+    expect((await act(tech, 'POST', no, 'accept')).body).toMatchObject({ ok: true, status: 'accepted' });
   });
 });

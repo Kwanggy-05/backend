@@ -751,7 +751,7 @@ export async function acceptTicket(user: McUser | null, ticketNo: string) {
       if (row.status === 'closed' || row.status === 'cancelled') {
         throw new Error('ใบงานนี้ปิดหรือยกเลิกแล้ว');
       }
-      if (row.technician_id !== null && row.technician_id !== actorUser.id) {
+      if (row.technician_id !== null && Number(row.technician_id) !== actorUser.id) {
         throw new Error('งานนี้มีช่างผู้รับผิดชอบแล้ว');
       }
 
@@ -1380,7 +1380,7 @@ export async function submitReporterInspection(user: McUser | null, ticketNo: st
         throw new Error('ตรวจรับได้เฉพาะใบงานสถานะ "รอตรวจรับ" เท่านั้น');
       }
 
-      const isReporter = row.reporter_id !== null && row.reporter_id === actorUser.id;
+      const isReporter = row.reporter_id !== null && Number(row.reporter_id) === actorUser.id;
       const isStaff = actorUser.roles.technician || actorUser.roles.supervisor || actorUser.roles.admin;
       if (!isReporter && !isStaff) {
         throw new Error('เฉพาะผู้แจ้งหรือช่าง/ผู้ดูแลระบบเท่านั้นที่ลงนามตรวจรับได้');
