@@ -428,6 +428,64 @@ describe('cancel', () => {
   });
 });
 
+test('every action leaves the same trail: audit log, history and notifications', async () => {
+  const { ticketNo: no } = (await create({ location: 'ชั้น 1' })).body;
+  const steps: [Session, string, string, unknown?][] = [
+    [supervisor, 'POST', 'assign', { technicianId: String(tech.id), urgency: 'วิกฤต' }],
+    [tech, 'PATCH', 'details', { issue: 'แก้', categoryId, zoneId: '37', assetId: '1', location: ' ', urgency: 'urgent' }],
+    [tech, 'PATCH', 'status', { status: 'repairing' }],
+    [tech, 'POST', 'repair-logs', { detail: 'ตรวจ' }],
+    [tech, 'PUT', 'repair-team', { workingWith: 'เอ', serviceReceiver: 'บี' }],
+    [tech, 'PUT', 'vendor', { vendorName: 'นอก', appointmentAt: '2026-12-25T09:30', cost: '10' }],
+    [tech, 'PUT', 'expenses', { items: [{ type: 'labor', detail: ' ก ', amount: '7' }, { type: 'other', amount: 1 }] }],
+    [tech, 'PATCH', 'status', { status: 'need_replace' }],
+    [tech, 'PUT', 'replacement', { reason: 'พัง', budget: '99' }],
+    [tech, 'POST', 'submit-repair', form({ photos: photo() })],
+    [tech, 'POST', 'inspection', form({ result: 'rejected', note: 'ไม่ผ่าน', signature: photo() })],
+    [tech, 'PATCH', 'status', { status: 'done' }],
+    [tech, 'POST', 'submit-repair', form({ photos: [photo('x.png'), photo('y.png')] })],
+    [reporter, 'POST', 'inspection', form({ result: 'accepted', signature: photo() })],
+  ];
+  for (const [who, method, action, body] of steps) {
+    expect([action, (await act(who, method, no, action, body)).body.ok]).toEqual([action, true]);
+  }
+  const other = await ticketIn('waiting');
+  await act(tech, 'POST', other, 'accept');
+  await act(tech, 'POST', other, 'cancel', { reason: 'ซ้ำ' });
+
+  const names = new Map([reporter, tech, supervisor].map((u) => [String(u.id), u.name]));
+  const tidy = (value: unknown) =>
+    JSON.parse(
+      JSON.stringify(value)
+        .replaceAll(no, 'TICKET')
+        .replaceAll(other, 'OTHER')
+        .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'FILE')
+        .replace(/"(technicianId|user_id)":"?(\d+)"?/g, (_m, key, id) => `"${key}":"${names.get(id)}"`)
+    );
+  const ids = [no, other];
+  const inTickets = `(SELECT id FROM tickets WHERE ticket_no = ANY($1))`;
+  expect(
+    tidy({
+      audit: await rows(`SELECT actor_name, action, entity_type, entity_id, detail FROM audit_logs WHERE entity_id = ANY($1) ORDER BY id`, [ids]),
+      history: await rows(
+        `SELECT from_status::text, to_status::text, changed_by_name, note FROM ticket_status_history WHERE ticket_id IN ${inTickets} ORDER BY id`,
+        [ids]
+      ),
+      notifications: await rows(
+        `SELECT user_id, title, message, type, ref_type FROM notifications WHERE ref_type = 'ticket' AND ref_id IN ${inTickets} ORDER BY id`,
+        [ids]
+      ),
+      attachments: await rows(
+        `SELECT attachment_type::text, file_path, file_name, mime_type, size_bytes, sort_order FROM ticket_attachments WHERE ticket_id IN ${inTickets} ORDER BY id`,
+        [ids]
+      ),
+      shown: { ...(await shown(no)), queueNo: null, repairLogs: null, photos: null, ...Object.fromEntries(
+        ['createdAt', 'createdShort', 'acceptedAt', 'closedAt', 'inspectedAt', 'reporterSignedAt'].map((k) => [k, 'TIME'])
+      ), reporterId: null },
+    })
+  ).toMatchSnapshot();
+});
+
 // PostgreSQL returns ids as text ("12") while the signed-in user has a number (12).
 describe('recognising the person behind an id', () => {
   test('the reporter can sign off their own ticket', async () => {
