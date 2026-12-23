@@ -3,6 +3,7 @@ import type { McRole, McUser } from '../types';
 import { Elysia } from 'elysia';
 
 import { getCurrentUser } from '../auth';
+import { AppError } from './errors';
 
 /** Gives every route in a module the signed-in user, or null. */
 export const authPlugin = new Elysia({ name: 'auth' }).derive(
@@ -10,6 +11,16 @@ export const authPlugin = new Elysia({ name: 'auth' }).derive(
   async ({ request }) => ({ user: await getCurrentUser(request) })
 );
 
+/** Returns the signed-in user, or stops the action when they may not do it. */
+export function requireRole(user: McUser | null, allowed?: McRole[]): McUser {
+  if (!user) throw new AppError('กรุณาเข้าสู่ระบบ');
+  if (allowed && !allowed.some((role) => user.roles[role])) {
+    throw new AppError('ไม่มีสิทธิ์ดำเนินการนี้');
+  }
+  return user;
+}
+
+/** Older form of requireRole, used by the services that are not modules yet. */
 export function requireActor(
   user: McUser | null,
   required: McRole[] = []

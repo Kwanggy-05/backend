@@ -13,7 +13,7 @@ import { materialRoutes } from './routes/materials';
 import { memberRoutes } from './routes/members';
 import { notificationRoutes } from './routes/notifications';
 import { settingsRoutes } from './routes/settings';
-import { ticketRoutes } from './routes/tickets';
+import { ticketRoutes } from './modules/tickets/routes';
 
 mkdirSync(env.uploadRoot, { recursive: true });
 

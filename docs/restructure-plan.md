@@ -135,7 +135,7 @@ repository.ts  findForUpdate(), setTechnician(), insertStatusHistory()
 |---|---|---|
 | **1. ตาข่ายกันพลาด** ✅ | database ทดสอบชั่วคราว และเทสต์บันทึกพฤติกรรมเดิมของทั้ง 66 API | เทสต์ผ่านกับโค้ดเดิมที่ยังไม่แก้ |
 | **2. ฐานและติดตั้งใหม่ได้** ✅ | `app.ts`, `config`, `db`, `shared`, ทนเวลา database หลุด, แยก `schema.sql` กับ `seed.sql`, แก้ตัวนับ `id` | ติดตั้งใน database เปล่าแล้ว login ได้ |
-| **3. tickets** | แยกเป็น module ต้นแบบ | เทสต์ช่วง 1 ผ่านโดยไม่แก้เทสต์ |
+| **3. tickets** ✅ | แยกเป็น module ต้นแบบ | เทสต์ช่วง 1 ผ่านโดยไม่แก้เทสต์ |
 | **4. inventory, materials** | แยก และรวมการบันทึกสต๊อกให้เหลือที่เดียว | เหมือนช่วง 3 และยอดสต๊อกถูกต้อง |
 | **5. เรื่องที่เหลือ** | แบ่ง `settings` และย้าย auth, members, notifications, backup | `services/` และ `routes/` เดิมว่างและถูกลบ |
 | **6. ตรวจข้อมูลและเอกสาร** | `schema.ts` ทุก module, เอกสาร API, แก้ README ให้ตรงกับ repo แยก | ส่งข้อมูลผิดแล้วได้ข้อความไทย ไม่ใช่ error ภายใน |

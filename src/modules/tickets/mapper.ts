@@ -1,0 +1,100 @@
+import type { RepairLog, RepairTicket, TicketPhoto } from './types';
+import type { AttachmentRow, RepairLogRow, TicketRow } from './repository';
+
+import {
+  formatBuddhistFull,
+  formatBuddhistShort,
+  formatDurationText,
+} from '../../shared/format';
+import { urgencyInThai } from './labels';
+
+export function toRepairLog(row: RepairLogRow): RepairLog {
+  return {
+    id: row.id,
+    by: row.by_name,
+    at: formatBuddhistFull(row.logged_at) ?? '',
+    detail: row.detail,
+  };
+}
+
+export function toPhoto(row: AttachmentRow): TicketPhoto {
+  return {
+    id: row.id,
+    type: row.attachment_type,
+    url: row.file_path,
+    fileName: row.file_name ?? undefined,
+  };
+}
+
+export function toTicket(
+  row: TicketRow,
+  logs: RepairLog[] | undefined,
+  photos: TicketPhoto[]
+): RepairTicket {
+  return {
+    id: row.ticket_no,
+    queueNo: row.queue_no,
+    createdAt: formatBuddhistFull(row.created_at) ?? '',
+    createdShort: formatBuddhistShort(row.created_at) ?? '',
+    reporterId: row.reporter_id ?? undefined,
+    reporterName: row.reporter_name,
+    reporterDept: row.reporter_dept ?? '',
+    technicianName: row.technician_name ?? '-',
+    technicianId: row.technician_id ?? undefined,
+    closerName: row.closer_name ?? undefined,
+    reporterPhone: row.reporter_phone ?? undefined,
+    technicianPhone: row.technician_phone ?? undefined,
+    deviceName: row.device_name ?? undefined,
+    zone: row.zone_name ?? undefined,
+    assetCode: row.asset_code ?? undefined,
+    breakdownGroup: row.breakdown_group ?? undefined,
+    urgency: urgencyInThai(row.urgency),
+    workingWith: row.working_with ?? undefined,
+    serviceReceiver: row.service_receiver ?? undefined,
+    repairLogs: logs,
+    photos,
+    section: (row.section_name ?? '-') as RepairTicket['section'],
+    category: (row.category_name ?? '-') as RepairTicket['category'],
+    categoryId: row.category_id ?? undefined,
+    sectionId: row.section_id ?? undefined,
+    zoneId: row.zone_id ?? undefined,
+    assetId: row.asset_id ?? undefined,
+    categoryShort: row.category_short ?? '',
+    issue: row.issue,
+    location: row.location ?? '',
+    durationText: formatDurationText(Number(row.duration_hours)),
+    durationHours: Number(row.duration_hours),
+    status: row.status,
+    carriedOver: row.carried_over,
+    critical: row.critical,
+    partsCost: Number(row.parts_cost),
+    extraCost: Number(row.extra_cost),
+    vatCost: Number(row.vat_cost),
+    laborCost: Number(row.labor_cost),
+    externalServiceCost: Number(row.external_service_cost),
+    travelCost: Number(row.travel_cost),
+    repairResult: row.repair_result ?? undefined,
+    inspectionResult: row.inspection_result ?? undefined,
+    inspectionNote: row.inspection_note ?? undefined,
+    reporterSignatureUrl: row.reporter_signature_url ?? undefined,
+    reporterSignatureName: row.reporter_signature_name ?? undefined,
+    reporterSignedAt: row.reporter_signed_at
+      ? (formatBuddhistFull(row.reporter_signed_at) ?? undefined)
+      : undefined,
+    inspectedAt: row.inspected_at ? (formatBuddhistFull(row.inspected_at) ?? undefined) : undefined,
+    vendorName: row.vendor_name ?? undefined,
+    vendorPhone: row.vendor_phone ?? undefined,
+    vendorAppointmentAt: row.vendor_appointment_at
+      ? (formatBuddhistFull(row.vendor_appointment_at) ?? undefined)
+      : undefined,
+    vendorQuoteNo: row.vendor_quote_no ?? undefined,
+    vendorCost: Number(row.vendor_cost),
+    vendorNote: row.vendor_note ?? undefined,
+    replacementReason: row.replacement_reason ?? undefined,
+    replacementItems: row.replacement_items ?? undefined,
+    replacementBudget: Number(row.replacement_budget),
+    replacementApprover: row.replacement_approver ?? undefined,
+    acceptedAt: row.accepted_at ? (formatBuddhistFull(row.accepted_at) ?? undefined) : undefined,
+    closedAt: row.closed_at ? (formatBuddhistFull(row.closed_at) ?? undefined) : undefined,
+  };
+}

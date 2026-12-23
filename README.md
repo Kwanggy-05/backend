@@ -69,8 +69,9 @@ backend/
 │  ├─ auth.ts           # รหัสผ่านและ session
 │  ├─ types.ts          # ชนิดข้อมูลที่ส่งให้หน้าจอ
 │  ├─ lib/              # สาขา, คำนวณราคาอะไหล่
-│  ├─ services/         # logic และ SQL ของแต่ละเรื่อง (จะย้ายไป modules/)
-│  └─ routes/           # รับส่ง HTTP (จะย้ายไป modules/)
+│  ├─ modules/          # แต่ละเรื่องอยู่ในโฟลเดอร์ของตัวเอง ต้นแบบคือ tickets/
+│  ├─ services/         # logic และ SQL ของเรื่องที่ยังไม่ย้าย
+│  └─ routes/           # รับส่ง HTTP ของเรื่องที่ยังไม่ย้าย
 ├─ database/
 │  ├─ schema.sql        # โครงตารางที่ใช้จริง
 │  ├─ seed.sql          # ข้อมูลทดสอบ
@@ -81,6 +82,18 @@ backend/
 ├─ tests/
 └─ uploads/             # รูปที่ผู้ใช้อัปโหลด (ไม่เก็บใน git)
 ```
+
+### แต่ละ module
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `routes.ts` | รับคำขอ เรียก service ส่งคำตอบ |
+| `service.ts` | สิทธิ์ กติกา และ transaction |
+| `repository.ts` | SQL ทั้งหมดของเรื่องนั้น |
+| `mapper.ts` | แปลงข้อมูลจาก database เป็นข้อมูลที่ส่งหน้าจอ |
+| `workflow.ts` | (เฉพาะ tickets) สถานะไหนไปสถานะไหนได้ |
+
+`tests/structure.test.mts` คอยตรวจว่า SQL อยู่ใน repository เท่านั้น และ routes ไม่ข้าม service
 
 ### Error
 

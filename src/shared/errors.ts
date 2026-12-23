@@ -14,3 +14,18 @@ export function errText(err: unknown, fallback: string) {
   console.error(fallback, err);
   return fallback;
 }
+
+/**
+ * Runs an action and turns its outcome into the answer the frontend expects:
+ * { ok: true, ...result } or { ok: false, error }. The HTTP status is 200 either way.
+ */
+export async function respond<T extends object>(
+  fallback: string,
+  work: () => Promise<T | void>
+): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, ...((await work()) as T) };
+  } catch (err) {
+    return { ok: false, error: errText(err, fallback) };
+  }
+}

@@ -11,6 +11,9 @@ pool.on('error', noteLostConnection);
 
 export default pool;
 
+/** The pool, or the client of a running transaction. */
+export type Queryable = Pick<PoolClient, 'query'>;
+
 export async function query<T extends Record<string, unknown> = Record<string, unknown>>(
   text: string,
   params?: unknown[]

@@ -1,4 +1,5 @@
-import type { MaterialRequestItem, McUser, TicketStatus } from '../types';
+import type { MaterialRequestItem, McUser } from '../types';
+import type { TicketStatus } from '../modules/tickets/types';
 
 import { query, withTransaction } from '../db/client';
 

@@ -49,3 +49,5 @@ export async function saveImageFile(file: File, folder: string) {
     capturedAt: fileCapturedAt(file),
   };
 }
+
+export type SavedImage = Awaited<ReturnType<typeof saveImageFile>>;
