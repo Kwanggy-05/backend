@@ -1,0 +1,27 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`download a backup: complete, without secrets, and recorded 1`] = `
+[
+  "format",
+  "exportedAt",
+  "warning",
+  "summary",
+  "jobs",
+  "statusHistory",
+  "repairLogs",
+  "usedParts",
+  "parts",
+  "stockLedger",
+  "masters",
+  "assets",
+  "pmPlans",
+  "materialRequests",
+  "users",
+  "auditLogs",
+  "notifications",
+  "branchStockIssues",
+  "branchStockIssueItems",
+  "branchStockIssuePhotos",
+  "files",
+]
+`;

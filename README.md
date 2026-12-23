@@ -41,7 +41,7 @@ bun run start
 
 ```bash
 bun run typecheck
-bun test
+bun run test
 ```
 
 Frontend (`starter-next-ts/`) ต้องตั้ง `API_INTERNAL_URL=http://localhost:3001`
@@ -166,9 +166,16 @@ backend/
 ## Tests
 
 ```bash
-bun test                       # unit tests (auth hashing/cookie parsing, backup adapter)
+bun run test                   # ทั้งหมด พร้อมเช็กว่าทุก API ถูกทดสอบ
+bun run test tickets           # เฉพาะไฟล์ใน tests/api ที่ชื่อมีคำว่า tickets
 bun run typecheck              # tsc --noEmit
 ```
+
+- ต้องใช้ `bun run test` ไม่ใช่ `bun test` เพราะตัวรันจะเปิด PostgreSQL ชั่วคราวที่ port 55432 แล้วลบทิ้งเอง
+  เทสต์จึงไม่แตะ database ใน `.env`
+- ต้องมี PostgreSQL ติดตั้งในเครื่อง ถ้าไม่ได้อยู่ที่ `C:/Program Files/PostgreSQL/19/bin` ให้ตั้ง `PG_BIN`
+- เพิ่ม API ใหม่แล้วต้องใส่ใน `tests/api/permissions.test.ts` ว่าใครใช้ได้ ไม่อย่างนั้นเทสต์จะไม่ผ่าน
+- `tests/api/__snapshots__` คือข้อมูลที่หน้าจอได้รับ ถ้าตั้งใจเปลี่ยน ให้รัน `bun run test reads -u` แล้วบอกคนทำหน้าจอ
 
 ## Frontend integration
 
