@@ -5,7 +5,7 @@ import {
   LEGACY_BACKUP_FORMAT,
   LEGACY_BACKUP_WARNING,
   toLegacyBackupPayload,
-} from '../src/services/backup-legacy-adapter.ts';
+} from '../src/modules/backup/legacy-format';
 
 const ORIGINAL_TOP_LEVEL_KEYS = [
   'format',

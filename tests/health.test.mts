@@ -1,7 +1,7 @@
 import { test, expect, spyOn } from 'bun:test';
 
-import pool from '../src/db';
-import { app } from '../src/index';
+import pool from '../src/db/client';
+import { app } from '../src/app';
 
 test('db-status stays public and reports disconnected when the DB query fails, even with a session cookie', async () => {
   const spy = spyOn(pool, 'query').mockRejectedValue(new Error('db down') as never);

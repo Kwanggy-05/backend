@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { test, expect } from 'bun:test';
 
-import { resolveUploadRoot } from '../src/env';
+import { resolveUploadRoot } from '../src/config/env';
 
 test('resolveUploadRoot resolves an explicit UPLOAD_DIR', () => {
   expect(resolveUploadRoot('/tmp/custom-uploads')).toBe(path.resolve('/tmp/custom-uploads'));

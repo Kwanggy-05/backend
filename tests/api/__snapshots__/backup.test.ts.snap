@@ -1,0 +1,152 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`download a backup: complete, without secrets, and recorded 1`] = `
+[
+  "format",
+  "exportedAt",
+  "warning",
+  "summary",
+  "jobs",
+  "statusHistory",
+  "repairLogs",
+  "usedParts",
+  "parts",
+  "stockLedger",
+  "masters",
+  "assets",
+  "pmPlans",
+  "materialRequests",
+  "users",
+  "auditLogs",
+  "notifications",
+  "branchStockIssues",
+  "branchStockIssueItems",
+  "branchStockIssuePhotos",
+  "files",
+]
+`;
+
+exports[`the exported data is the same, list by list 1`] = `
+[
+  [
+    "format",
+    "5336258ea5d2defc",
+  ],
+  [
+    "warning",
+    "05ce383899a79723",
+  ],
+  [
+    "summary",
+    "451fa922e37160a4",
+  ],
+  [
+    "jobs",
+    "9b2ddb0a6f0662cc",
+  ],
+  [
+    "statusHistory",
+    "83936d28d63e914e",
+  ],
+  [
+    "usedParts",
+    "4f53cda18c2baa0c",
+  ],
+  [
+    "parts",
+    "06cc1cc33d1c7ca2",
+  ],
+  [
+    "stockLedger",
+    "d7a71ec5490421aa",
+  ],
+  [
+    "masters",
+    "5fa16fc6a3a65a27",
+  ],
+  [
+    "assets",
+    "a81a1e9fe77e09a6",
+  ],
+  [
+    "pmPlans",
+    "f7095cf6f1d01490",
+  ],
+  [
+    "materialRequests",
+    "2cd8dc548344ef6a",
+  ],
+  [
+    "notifications",
+    "5cc5e4a9a9fb9b6e",
+  ],
+  [
+    "branchStockIssues",
+    "4f53cda18c2baa0c",
+  ],
+  [
+    "branchStockIssueItems",
+    "4f53cda18c2baa0c",
+  ],
+  [
+    "branchStockIssuePhotos",
+    "4f53cda18c2baa0c",
+  ],
+  [
+    "files",
+    "703520d69f5ee475",
+  ],
+]
+`;
+
+exports[`every action leaves the same records behind 1`] = `
+{
+  "audit": [
+    {
+      "about_token": true,
+      "action": "nas_token.create",
+      "actor_name": "U-ADMIN",
+      "detail": {
+        "name": "เทส",
+      },
+      "entity_type": "nas_token",
+    },
+    {
+      "about_token": true,
+      "action": "nas_token.revoke",
+      "actor_name": "U-ADMIN",
+      "detail": {},
+      "entity_type": "nas_token",
+    },
+  ],
+  "run": {
+    "error_message": null,
+    "file_path": "manual-download/maintenance-backup-DATE.json",
+    "image_count": 8,
+    "image_size_bytes": "1311325",
+    "mode": "manual",
+    "status": "success",
+    "table_counts": {
+      "app_settings": 0,
+      "assets": 5,
+      "master_data": 25,
+      "material_requests": 3,
+      "notifications": 19,
+      "pm_plans": 5,
+      "report_snapshots": 0,
+      "spare_parts": 5,
+      "stock_movements": 6,
+      "stock_return_items": 0,
+      "stock_returns": 0,
+      "stock_transfer_docs": 0,
+      "stock_transfer_evidence": 0,
+      "stock_transfer_items": 0,
+      "ticket_attachments": 8,
+      "ticket_repair_logs": 2,
+      "ticket_status_history": 36,
+      "tickets": 18,
+    },
+    "timed": true,
+  },
+}
+`;

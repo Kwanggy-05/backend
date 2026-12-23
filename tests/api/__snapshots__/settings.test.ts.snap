@@ -1,0 +1,163 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`every action leaves the same records behind 1`] = `
+{
+  "audit": [
+    {
+      "action": "master_data.create",
+      "actor_name": "G-ADMIN",
+      "detail": {
+        "groupCode": "zone",
+        "name": "โซนเทส",
+        "parentCode": "-",
+      },
+      "entity_id": "TR-Z",
+      "entity_type": "master_data",
+    },
+    {
+      "action": "asset.create",
+      "actor_name": "G-ADMIN",
+      "detail": {
+        "model": null,
+        "serial": "SN",
+      },
+      "entity_id": "TR-AST",
+      "entity_type": "asset",
+    },
+    {
+      "action": "asset.create",
+      "actor_name": "G-ADMIN",
+      "detail": {
+        "model": null,
+        "serial": null,
+      },
+      "entity_id": "TR-AST2",
+      "entity_type": "asset",
+    },
+    {
+      "action": "pm_plan.create",
+      "actor_name": "G-ADMIN",
+      "detail": {
+        "assetCode": "TR-AST",
+        "frequency": 7,
+        "name": "แผนเทส",
+      },
+      "entity_id": null,
+      "entity_type": "pm_plan",
+    },
+    {
+      "action": "pm.generate_tickets",
+      "actor_name": "G-ADMIN",
+      "detail": {
+        "count": 1,
+        "ticketNos": [
+          "MT-DATE-TICKET",
+        ],
+      },
+      "entity_id": null,
+      "entity_type": "pm_plan",
+    },
+    {
+      "action": "settings.manpower_update",
+      "actor_name": "G-ADMIN",
+      "detail": {
+        "asrsCount": 2,
+        "techCount": 7,
+      },
+      "entity_id": "manpower",
+      "entity_type": "app_settings",
+    },
+    {
+      "action": "report_snapshot.create",
+      "actor_name": "G-ADMIN",
+      "detail": {
+        "periodType": "",
+        "reportType": "line_summary",
+      },
+      "entity_id": null,
+      "entity_type": "report_snapshot",
+    },
+  ],
+  "history": [
+    {
+      "changed_by_name": "G-ADMIN",
+      "from_status": null,
+      "note": "สร้างจากแผน PM #ID",
+      "to_status": "waiting",
+    },
+  ],
+  "masterData": [
+    {
+      "code": "TR-Z",
+      "group_code": "zone",
+      "is_active": true,
+      "name": "โซนเทส",
+      "parent_id": null,
+      "sort_order": 0,
+    },
+    {
+      "code": "ที่ใหม่ของเทส",
+      "group_code": "location",
+      "is_active": true,
+      "name": "ที่ใหม่ของเทส",
+      "parent_id": null,
+      "sort_order": 0,
+    },
+    {
+      "code": "โซนที่พิมพ์เอง",
+      "group_code": "zone",
+      "is_active": true,
+      "name": "โซนที่พิมพ์เอง",
+      "parent_id": null,
+      "sort_order": 0,
+    },
+  ],
+  "notifications": [
+    {
+      "message": "สร้างใบงาน PM 1 ใบงาน: MT-DATE-TICKET",
+      "ref_id": null,
+      "ref_type": "ticket",
+      "title": "สร้างใบงาน PM อัตโนมัติ",
+      "type": "pm_generated",
+      "user_id": null,
+    },
+  ],
+  "report": {
+    "content": "ข้อความ",
+    "filters": {},
+    "period_from": null,
+    "period_to": null,
+    "period_type": null,
+    "report_type": "line_summary",
+    "section_id": "26",
+  },
+  "setting": {
+    "description": "จำนวนกำลังพลสำหรับคำนวณรายงาน",
+    "key": "manpower",
+    "value": {
+      "asrsCount": 2,
+      "techCount": 7,
+    },
+  },
+  "tickets": [
+    {
+      "asset_code": "TR-AST",
+      "category_id": "31",
+      "category_short": "PM",
+      "device_name": "เครื่องเทส",
+      "has_creator": true,
+      "has_zone": true,
+      "issue": "งาน PM ตามแผน: แผนเทส",
+      "location": "ที่ใหม่ของเทส",
+      "reporter_dept": "Test dept",
+      "reporter_name": "G-ADMIN",
+      "reporter_phone": "0800000000",
+      "section_id": "26",
+      "source": "pm",
+      "status": "waiting",
+      "technician_id": null,
+      "urgency": "normal",
+    },
+  ],
+}
+`;
