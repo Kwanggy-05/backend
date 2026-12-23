@@ -7,7 +7,7 @@ import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
 import { requireRole } from '../../shared/auth-guard';
 import { AppError } from '../../shared/errors';
-import { positiveInteger, text, textOrNull } from '../../shared/input';
+import { positiveInteger, requiredId, text, textOrNull } from '../../shared/input';
 import { findAsset } from '../assets/repository';
 import { insertNotification } from '../notifications/repository';
 import { createTicketForPlan } from '../tickets/service';
@@ -38,13 +38,13 @@ export type NewPlan = {
 
 export async function createPmPlan(user: McUser | null, input: NewPlan) {
   const actor = requireRole(user, ['admin']);
-  if (!text(input.assetId)) throw new AppError('กรุณาเลือกอุปกรณ์');
+  const assetId = requiredId(input.assetId, 'กรุณาเลือกอุปกรณ์');
   const name = text(input.name);
   if (!name) throw new AppError('กรุณากรอกชื่อแผน');
   const frequency = positiveInteger(input.frequency, 'ความถี่ต้องมากกว่า 0 วัน');
 
   const item = await withTransaction(async (client) => {
-    const asset = await findAsset(client, Number(input.assetId));
+    const asset = await findAsset(client, assetId);
     if (!asset) throw new AppError('ไม่พบอุปกรณ์ที่เลือก');
     const id = await repo.insertPlan(client, {
       assetId: asset.id,

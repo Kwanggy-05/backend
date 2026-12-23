@@ -8,7 +8,7 @@ import { audit } from '../../shared/audit';
 import { requireRole } from '../../shared/auth-guard';
 import { nextMaterialRequestNo } from '../../shared/doc-number';
 import { AppError } from '../../shared/errors';
-import { positiveInteger, text, textOrNull } from '../../shared/input';
+import { positiveInteger, requiredId, text, textOrNull } from '../../shared/input';
 import { findPart, moveStock } from '../inventory/parts.repository';
 import { lockTicket } from '../tickets/repository';
 import { recordIssuedParts } from '../tickets/service';
@@ -26,7 +26,7 @@ export async function createMaterialRequest(
   const actor = requireRole(user, ['reporter', 'technician', 'supervisor', 'admin']);
   const ticketNo = text(input.ticketNo);
   if (!ticketNo) throw new AppError('กรุณาเลือก Job');
-  if (!text(input.partId)) throw new AppError('กรุณาเลือกอะไหล่');
+  const partId = requiredId(input.partId, 'กรุณาเลือกอะไหล่');
   const qty = positiveInteger(input.qty, 'จำนวนต้องมากกว่า 0');
 
   const item = await withTransaction(async (client) => {
@@ -35,7 +35,7 @@ export async function createMaterialRequest(
     if (ticket.status === 'closed' || ticket.status === 'cancelled') {
       throw new AppError('ไม่สามารถขอเบิกอะไหล่ให้ใบงานที่ปิดหรือยกเลิกแล้วได้');
     }
-    const part = await findPart(client, Number(input.partId));
+    const part = await findPart(client, partId);
     if (!part) throw new AppError('ไม่พบอะไหล่ที่เลือก');
 
     const requestNo = await nextMaterialRequestNo(client);

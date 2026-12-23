@@ -21,7 +21,14 @@ import { REPAIR_STAFF, requireRole } from '../../shared/auth-guard';
 import { nextTicketNo } from '../../shared/doc-number';
 import { AppError } from '../../shared/errors';
 import { formatBuddhistFull, parseLocalDateTime } from '../../shared/format';
-import { amount, optionalId, requiredId, text, textOrNull } from '../../shared/input';
+import {
+  amount,
+  optionalId,
+  requiredId,
+  text,
+  textOrNull,
+  type Loose,
+} from '../../shared/input';
 import { saveImageFile, validateImageFile } from '../../shared/uploads';
 import { insertNotification } from '../notifications/repository';
 import { categoryShort, parseUrgency, urgencyInThai } from './labels';
@@ -288,7 +295,7 @@ export async function acceptTicket(user: McUser | null, ticketNo: string) {
 export async function assignTicket(
   user: McUser | null,
   ticketNo: string,
-  input: { technicianId?: string; urgency?: string }
+  input: { technicianId?: unknown; urgency?: unknown }
 ) {
   const actor = requireRole(user, ['supervisor', 'admin']);
   const technicianId = requiredId(input.technicianId, 'กรุณาเลือกช่างผู้รับผิดชอบ');
@@ -331,9 +338,9 @@ export async function assignTicket(
 
 // ---------------------------------------------------------------- doing the work
 
-export async function updateTicketStatus(user: McUser | null, ticketNo: string, status: string) {
+export async function updateTicketStatus(user: McUser | null, ticketNo: string, status: unknown) {
   const actor = requireRole(user, REPAIR_STAFF);
-  const next = parseStatus(status);
+  const next = parseStatus(text(status));
 
   await changeTicket(ticketNo, async (client, ticket) => {
     if (ticket.status === next) return;
@@ -366,7 +373,7 @@ export async function updateTicketStatus(user: McUser | null, ticketNo: string, 
 export async function updateTicketDetails(
   user: McUser | null,
   ticketNo: string,
-  input: Partial<UpdateTicketDetailsPayload>
+  input: Loose<UpdateTicketDetailsPayload>
 ) {
   const actor = requireRole(user, ['technician', 'admin']);
   const issue = text(input.issue);
@@ -398,7 +405,7 @@ export async function updateTicketDetails(
 export async function addRepairDetailLog(
   user: McUser | null,
   ticketNo: string,
-  detail: string | undefined
+  detail: unknown
 ): Promise<{ log: RepairLog }> {
   const actor = requireRole(user, REPAIR_STAFF);
   const cleaned = text(detail);
@@ -415,7 +422,7 @@ export async function addRepairDetailLog(
 export async function saveRepairTeam(
   user: McUser | null,
   ticketNo: string,
-  input: { workingWith?: string; serviceReceiver?: string }
+  input: { workingWith?: unknown; serviceReceiver?: unknown }
 ) {
   const actor = requireRole(user, REPAIR_STAFF);
   const workingWith = textOrNull(input.workingWith);
@@ -439,16 +446,17 @@ export async function saveRepairTeam(
 export async function saveTicketExpenses(
   user: McUser | null,
   ticketNo: string,
-  items: TicketExpenseInput[]
+  items: Loose<TicketExpenseInput>[]
 ) {
   const actor = requireRole(user, REPAIR_STAFF);
 
   const totals: Record<TicketExpenseType, number> = { labor: 0, external: 0, travel: 0, other: 0 };
   const cleaned = items.map((item) => {
     const value = amount(item.amount ?? NaN, 'จำนวนเงินไม่ถูกต้อง');
-    if (!Object.hasOwn(totals, item.type)) throw new AppError('ประเภทค่าใช้จ่ายไม่ถูกต้อง');
-    totals[item.type] += value;
-    return { type: item.type, detail: text(item.detail), amount: value };
+    const type = text(item.type) as TicketExpenseType;
+    if (!Object.hasOwn(totals, type)) throw new AppError('ประเภทค่าใช้จ่ายไม่ถูกต้อง');
+    totals[type] += value;
+    return { type, detail: text(item.detail), amount: value };
   });
 
   const extraCost = await changeOpenTicket(ticketNo, async (client, ticket) => {
@@ -474,7 +482,7 @@ export async function saveTicketExpenses(
 export async function saveVendorDetails(
   user: McUser | null,
   ticketNo: string,
-  input: Partial<VendorDetailsPayload>
+  input: Loose<VendorDetailsPayload>
 ) {
   const actor = requireRole(user, REPAIR_STAFF);
   const name = text(input.vendorName);
@@ -512,7 +520,7 @@ export async function saveVendorDetails(
 export async function saveReplacementDetails(
   user: McUser | null,
   ticketNo: string,
-  input: Partial<ReplacementDetailsPayload>
+  input: Loose<ReplacementDetailsPayload>
 ) {
   const actor = requireRole(user, REPAIR_STAFF);
   const reason = text(input.reason);
@@ -691,7 +699,7 @@ export async function submitReporterInspection(
   });
 }
 
-export async function cancelTicket(user: McUser | null, ticketNo: string, reason: string | undefined) {
+export async function cancelTicket(user: McUser | null, ticketNo: string, reason: unknown) {
   const actor = requireRole(user, REPAIR_STAFF);
   const cleaned = text(reason);
   if (!cleaned) throw new AppError('กรุณาระบุเหตุผลการยกเลิก');

@@ -1,12 +1,21 @@
 # Maintenance Control — Backend (ElysiaJS + PostgreSQL)
 
-Backend แยกออกมาจากโปรเจกต์ Next.js (`starter-next-ts/`) ให้เป็นโปรเจกต์อิสระ
-รันบน **Bun** ด้วย **ElysiaJS** และใช้ **PostgreSQL** ฐานข้อมูลเดียวกับเดิม (ไม่ต้อง migrate schema ใหม่)
+API ของระบบแจ้งซ่อม รันบน **Bun** ด้วย **ElysiaJS** และเป็นตัวเดียวที่ต่อ **PostgreSQL**
+
+หน้าจออยู่คนละ repo: [Maintanance-Control](https://github.com/Kwanggy-05/Maintanance-Control)
+
+| | port |
+|---|---|
+| Backend (repo นี้) | 3001 |
+| หน้าจอ | 8084 |
+| PostgreSQL | 5432 |
+
+เปิด backend แล้วดูเอกสาร API พร้อมคำอธิบายทุกช่องได้ที่ <http://localhost:3001/docs>
 
 ## Requirements
 
 - [Bun](https://bun.sh/) (พัฒนา/ทดสอบบน Bun 1.4)
-- PostgreSQL 15+ (ใช้ฐานข้อมูลเดิมของโปรเจกต์)
+- PostgreSQL 15+ (พัฒนา/ทดสอบบน 19)
 
 ## Environment
 
@@ -51,8 +60,7 @@ bun run typecheck
 bun run test
 ```
 
-Frontend (`starter-next-ts/`) ต้องตั้ง `API_INTERNAL_URL=http://localhost:3001`
-(ค่าเริ่มต้นในโค้ดคือ `http://localhost:3001`) และรันด้วย `npm run dev` ที่ port `8084`
+หน้าจอเรียก backend จากค่า `API_INTERNAL_URL` ใน `.env` ของหน้าจอ (ค่าเริ่มต้น `http://localhost:3001`)
 
 ## โครงสร้างโปรเจกต์
 
@@ -98,6 +106,7 @@ backend/
 | ไฟล์ | หน้าที่ |
 |---|---|
 | `routes.ts` | รับคำขอ เรียก service ส่งคำตอบ |
+| `schema.ts` | ช่องข้อมูลที่รับ ใช้ตรวจชนิดข้อมูลและเป็นเอกสารที่ `/docs` |
 | `service.ts` | สิทธิ์ กติกา และ transaction |
 | `repository.ts` | SQL ทั้งหมดของเรื่องนั้น |
 | `mapper.ts` | แปลงข้อมูลจาก database เป็นข้อมูลที่ส่งหน้าจอ |
@@ -109,9 +118,18 @@ backend/
 
 `tests/structure.test.mts` คอยตรวจกติกาเหล่านี้
 
+### เพิ่ม API ใหม่
+
+1. SQL ใน `repository.ts`
+2. กติกาใน `service.ts` เริ่มด้วย `requireRole(user, [...])` ถ้าบันทึกหลายที่ให้ใช้ `withTransaction`
+3. ช่องข้อมูลใน `schema.ts` และเส้นทางใน `routes.ts` (ถ้าเป็นเรื่องใหม่ ต่อเข้า `app.ts`)
+4. เทสต์: ใส่ใน `permissions.test.ts` ว่าใครใช้ได้, ใน `bad-input.test.ts` ถ้ารับข้อมูล และเขียนกรณีใช้งานปกติ
+   ถ้าลืม เทสต์จะบอกว่าขาดอะไร
+
 ### Error
 
 - ข้อความที่ผู้ใช้ควรเห็นให้ `throw new AppError('...')`
+- ค่าที่ database ไม่รับ เช่น ยาวหรือมากเกินไป ระบบแปลงเป็นข้อความไทยให้เอง (`shared/errors.ts`)
 - error อื่นผู้ใช้จะเห็นแค่ข้อความกลาง รายละเอียดอยู่ใน log ของ backend
 
 ## Auth / Session
@@ -125,6 +143,8 @@ backend/
 - NAS backup ใช้ token แยก (`Authorization: Bearer <token>` หรือ header `x-nas-token`)
 
 ## Endpoints
+
+ตารางนี้บอกว่าใครใช้ได้ ส่วนรายละเอียดช่องข้อมูลดูที่ `/docs`
 
 | Method | Path | Auth / Role | หมายเหตุ |
 |---|---|---|---|
@@ -197,7 +217,7 @@ backend/
 | GET | `/uploads/*` | public | static ไฟล์อัปโหลด |
 
 หมายเหตุ: `U` = ต้องมี session (401 `Unauthenticated` ถ้าไม่มี), `session` = ต้องมี session
-แต่ไม่บังคับ role (action คืน `ActionResult` HTTP 200), role ในตารางคือ role ที่ `requireActor` ตรวจใน service
+แต่ไม่บังคับ role (action คืน `ActionResult` HTTP 200), role ในตารางคือ role ที่ `requireRole` ตรวจใน service
 
 ## Database & Scripts
 
@@ -228,4 +248,4 @@ bun run typecheck              # tsc --noEmit
 - Next rewrite proxy ตั้ง `experimental.proxyClientMaxBodySize = '50mb'` ใน `next.config.ts`
   เพื่อรองรับอัปโหลดหลายไฟล์ (ไฟล์ละไม่เกิน 10 MB)
 - Server components เรียก backend โดยตรงพร้อมส่ง cookie ต่อ (`src/lib/api-server.ts`)
-- ดูรายละเอียด design ได้ที่ `docs/superpowers/specs/2026-12-22-backend-separation-elysia-design.md`
+- `apiFetch` ของหน้าจอถือว่า HTTP status นอกกลุ่ม 2xx เป็น error ถ้าจะเปลี่ยน status ของ API ต้องแก้พร้อมกัน

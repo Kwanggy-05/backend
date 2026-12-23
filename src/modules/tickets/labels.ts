@@ -1,4 +1,5 @@
 import { AppError } from '../../shared/errors';
+import { text } from '../../shared/input';
 
 export type Urgency = 'normal' | 'urgent' | 'critical';
 
@@ -9,10 +10,10 @@ export function urgencyInThai(urgency: string) {
 }
 
 /** Accepts the Thai label or the stored value. Empty means normal. */
-export function parseUrgency(value: string | undefined): Urgency {
-  const text = (value ?? '').trim() || 'normal';
+export function parseUrgency(value: unknown): Urgency {
+  const wanted = text(value) || 'normal';
   const match = (Object.keys(URGENCY_TO_THAI) as Urgency[]).find(
-    (key) => key === text || URGENCY_TO_THAI[key] === text
+    (key) => key === wanted || URGENCY_TO_THAI[key] === wanted
   );
   if (!match) throw new AppError('ระดับความเร่งด่วนไม่ถูกต้อง');
   return match;

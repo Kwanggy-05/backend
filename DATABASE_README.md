@@ -3,7 +3,9 @@
 เอกสารวิเคราะห์ข้อมูลรายหน้าและโครงสร้างฐานข้อมูลที่แนะนำสำหรับระบบ **Maintenance Control**
 (ไฟล์อ้างอิงจากโค้ดจริงใน `src/sections/maintenance-control` และ `src/app/dashboard/maintenance-control`)
 
-> **สถานะปัจจุบัน:** ทุกหน้าใช้ mock data (`mock-data.ts`) และ React state ภายในคอมโพเนนต์เท่านั้น ยังไม่มีการบันทึกถาวร
+> **เอกสารออกแบบช่วงเริ่มโปรเจกต์** ใช้อ่านความหมายของตารางและช่องข้อมูลได้ แต่ตอนนี้ทุกหน้าต่อ database จริงแล้ว
+> โครงตารางที่ใช้จริงคือ [`database/schema.sql`](database/schema.sql)
+>
 > **ฐานข้อมูลที่แนะนำ:** PostgreSQL 15+ (ใช้ `TIMESTAMPTZ`, `JSONB`, `ENUM`) — ถ้าใช้ MySQL ดูตารางแปลงชนิดข้อมูลท้ายเอกสาร
 
 ---

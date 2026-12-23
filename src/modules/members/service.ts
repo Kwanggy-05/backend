@@ -8,7 +8,7 @@ import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
 import { requireRole } from '../../shared/auth-guard';
 import { AppError } from '../../shared/errors';
-import { optionalId, requiredId, text, textOrNull } from '../../shared/input';
+import { optionalId, requiredId, text, textOrNull, type Loose } from '../../shared/input';
 import { assertStrongPassword, generateTempPassword, hashPassword } from '../auth/password';
 import { revokeAllSessions } from '../auth/repository';
 import { STATUS_IN_THAI, toMember } from './mapper';
@@ -64,7 +64,7 @@ function parsePhone(value: unknown) {
   return phone;
 }
 
-function parseProfile(input: Partial<MemberFormInput>): Profile {
+function parseProfile(input: Loose<MemberFormInput>): Profile {
   const employeeCode = text(input.employeeCode);
   if (!employeeCode) throw new AppError('กรุณากรอกรหัสพนักงาน');
   if (employeeCode.length > 20) throw new AppError('รหัสพนักงานต้องไม่เกิน 20 ตัวอักษร');
@@ -101,12 +101,12 @@ async function withUniqueCode<T>(save: Promise<T>) {
   }
 }
 
-export async function createMember(user: McUser | null, input: Partial<MemberFormInput>) {
+export async function createMember(user: McUser | null, input: Loose<MemberFormInput>) {
   const actor = requireRole(user, ['admin']);
   const profile = parseProfile(input);
   const password = text(input.password);
   assertStrongPassword(password);
-  const given = input.roles ?? {};
+  const given = (input.roles ?? {}) as { [role in McRole]?: unknown };
   const roles = {
     reporter: Boolean(given.reporter),
     technician: Boolean(given.technician),
@@ -131,7 +131,7 @@ export async function createMember(user: McUser | null, input: Partial<MemberFor
 export async function updateMember(
   user: McUser | null,
   userId: string,
-  input: Partial<MemberFormInput>
+  input: Loose<MemberFormInput>
 ) {
   const actor = requireRole(user, ['admin']);
   requiredId(userId, 'ผู้ใช้งานไม่ถูกต้อง');

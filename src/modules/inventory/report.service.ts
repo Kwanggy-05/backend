@@ -3,20 +3,20 @@ import type { StockReportData, StockReportFilters, StockReportRow } from './type
 
 import pool from '../../db/client';
 import { bangkokToday } from '../../shared/format';
-import { text } from '../../shared/input';
+import { text, type Loose } from '../../shared/input';
 import { toMovementReportRow, toStockReportRow } from './mapper';
 import * as repo from './report.repository';
 
-const isDate = (value: string | undefined) => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '');
-const isMonth = (value: string | undefined) => /^\d{4}-\d{2}$/.test(value ?? '');
+const isDate = (value: unknown): value is string => /^\d{4}-\d{2}-\d{2}$/.test(text(value));
+const isMonth = (value: unknown): value is string => /^\d{4}-\d{2}$/.test(text(value));
 
 /** First and last day of the period. Missing or odd values fall back to today's. */
-function resolveRange(filters: Partial<StockReportFilters>) {
+function resolveRange(filters: Loose<StockReportFilters>) {
   const today = bangkokToday();
-  const month = isMonth(filters.month) ? filters.month! : today.slice(0, 7);
+  const month = isMonth(filters.month) ? filters.month : today.slice(0, 7);
 
   if (filters.period === 'day') {
-    const date = isDate(filters.date) ? filters.date! : today;
+    const date = isDate(filters.date) ? filters.date : today;
     return { from: date, to: date };
   }
   if (filters.period === 'monthly') {
@@ -28,12 +28,12 @@ function resolveRange(filters: Partial<StockReportFilters>) {
     const year = month.slice(0, 4);
     return { from: `${year}-01-01`, to: `${year}-12-31` };
   }
-  const from = isDate(filters.from) ? filters.from! : `${today.slice(0, 7)}-01`;
-  const to = isDate(filters.to) ? filters.to! : today;
+  const from = isDate(filters.from) ? filters.from : `${today.slice(0, 7)}-01`;
+  const to = isDate(filters.to) ? filters.to : today;
   return from <= to ? { from, to } : { from: to, to: from };
 }
 
-export async function getStockReport(filters: Partial<StockReportFilters>): Promise<StockReportData> {
+export async function getStockReport(filters: Loose<StockReportFilters>): Promise<StockReportData> {
   const search = text(filters.search);
   const range = resolveRange(filters);
 

@@ -4,7 +4,7 @@ import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
 import { requireRole } from '../../shared/auth-guard';
 import { AppError } from '../../shared/errors';
-import { text } from '../../shared/input';
+import { text, textOrNull } from '../../shared/input';
 import { findByCode } from '../master-data/repository';
 import * as repo from './repository';
 
@@ -40,11 +40,11 @@ const dateOrNull = (value: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(text(value)) 
 
 export type LineReportInput = {
   content?: unknown;
-  periodType?: string;
+  periodType?: unknown;
   periodFrom?: unknown;
   periodTo?: unknown;
   section?: unknown;
-  filters?: object;
+  filters?: unknown;
 };
 
 /** Keeps the text that was sent to the LINE group. */
@@ -58,11 +58,11 @@ export async function saveLineReport(user: McUser | null, input: LineReportInput
     const sectionCode = SECTION_CODES[text(input.section)];
     const section = sectionCode ? await findByCode(client, 'section', sectionCode) : null;
     const id = await repo.insertLineReport(client, {
-      periodType: input.periodType || null,
+      periodType: textOrNull(input.periodType),
       from: dateOrNull(input.periodFrom),
       to: dateOrNull(input.periodTo),
       sectionId: section?.id ?? null,
-      filters: input.filters ?? {},
+      filters: (input.filters ?? {}) as object,
       content,
       userId: actor.id,
     });

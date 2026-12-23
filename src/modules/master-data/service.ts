@@ -7,7 +7,7 @@ import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
 import { requireRole } from '../../shared/auth-guard';
 import { AppError } from '../../shared/errors';
-import { text } from '../../shared/input';
+import { requiredId, text } from '../../shared/input';
 import * as repo from './repository';
 
 const GROUP_IN_THAI: Record<GroupCode, MasterDataGroup> = {
@@ -44,7 +44,7 @@ async function findParent(
 ) {
   const id = chosen(input.parentId);
   if (id) {
-    const parent = await repo.findById(client, group, Number(id));
+    const parent = await repo.findById(client, group, requiredId(id, 'ไม่พบรหัสแม่ที่เลือก'));
     if (!parent) throw new AppError('ไม่พบรหัสแม่ที่เลือก');
     return parent;
   }
@@ -109,7 +109,7 @@ export async function resolveEntry(
   notFound: string
 ) {
   if (text(input.id)) {
-    const entry = await repo.findById(client, group, Number(text(input.id)));
+    const entry = await repo.findById(client, group, requiredId(input.id, notFound));
     if (!entry?.is_active) throw new AppError(notFound);
     return entry;
   }

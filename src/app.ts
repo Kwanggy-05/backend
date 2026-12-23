@@ -5,6 +5,7 @@ import { staticPlugin } from '@elysiajs/static';
 import { swagger } from '@elysiajs/swagger';
 
 import { env } from './config/env';
+import { INVALID_INPUT, userMessage } from './shared/errors';
 import { assetRoutes } from './modules/assets/routes';
 import { auditLogRoutes } from './modules/audit-logs/routes';
 import { authRoutes } from './modules/auth/routes';
@@ -20,22 +21,39 @@ import { reportRoutes } from './modules/reports/routes';
 import { ticketRoutes } from './modules/tickets/routes';
 import { intelligenceRoutes } from './routes/intelligence';
 
+const API_NOTES = `
+ทุก API ต้อง login ก่อน (cookie \`mc_session\`) ยกเว้น login และ NAS
+
+- **อ่านข้อมูล (GET):** ถ้าไม่ได้ login ตอบ 401
+- **บันทึกข้อมูล:** ตอบ 200 เสมอ ให้ดูที่ \`ok\` ถ้าเป็น false ข้อความอยู่ใน \`error\`
+`;
+
 mkdirSync(env.uploadRoot, { recursive: true });
 
 export const app = new Elysia()
   .onError(({ code, error, status }) => {
     if (code === 'NOT_FOUND') return status(404, { message: 'ไม่พบข้อมูลที่เรียก' });
-    if (code === 'PARSE') return status(400, { message: 'ข้อมูลไม่ถูกต้อง' });
+    if (code === 'PARSE') return status(400, { message: INVALID_INPUT });
+    // The frontend shows { ok: false, error } next to the form that was sent.
+    if (code === 'VALIDATION') return status(200, { ok: false, error: INVALID_INPUT });
+    const message = userMessage(error);
+    if (message) return status(400, { message });
     console.error(error);
     return status(500, { message: 'เกิดข้อผิดพลาดในระบบ' });
   })
   .use(
     swagger({
       path: '/docs',
-      documentation: { info: { title: 'Maintenance Control API', version: '1.0.0' } },
+      documentation: {
+        info: {
+          title: 'Maintenance Control API',
+          version: '1.0.0',
+          description: API_NOTES,
+        },
+      },
     })
   )
-  .get('/', ({ redirect }) => redirect('/docs'))
+  .get('/', ({ redirect }) => redirect('/docs'), { detail: { hide: true } })
   .use(staticPlugin({ assets: env.uploadRoot, prefix: '/uploads', alwaysStatic: false }))
   .use(healthRoutes)
   .use(authRoutes)

@@ -3,6 +3,7 @@ import { Elysia } from 'elysia';
 import { authPlugin } from '../../shared/auth-guard';
 import { errText, respond } from '../../shared/errors';
 import { clientInfo } from '../../shared/request';
+import { doc } from '../../shared/schema';
 import { createBackup, getBackupSummary } from './backup.service';
 import {
   acceptNasToken,
@@ -11,6 +12,7 @@ import {
   refreshNasTokens,
   revokeNasToken,
 } from './nas-token.service';
+import { tokenBody } from './schema';
 
 const UNAUTHENTICATED = { message: 'Unauthenticated' };
 
@@ -31,7 +33,7 @@ const download = (backup: Awaited<ReturnType<typeof createBackup>>) =>
   });
 
 // Read handlers must be async; see modules/tickets/routes.ts.
-export const backupRoutes = new Elysia({ prefix: '/api' })
+export const backupRoutes = new Elysia({ prefix: '/api', tags: ['สำรองข้อมูล'] })
   .use(authPlugin)
 
   .get('/maintenance-control/backup/export', async ({ user, status }) => {
@@ -42,7 +44,7 @@ export const backupRoutes = new Elysia({ prefix: '/api' })
     } catch (err) {
       return status(500, { message: errText(err, 'สำรองข้อมูลไม่สำเร็จ') });
     }
-  })
+  }, doc('ดาวน์โหลดไฟล์สำรองข้อมูล (admin)'))
   .get('/maintenance-control/nas/backup', async ({ request, status }) => {
     const token = nasToken(request);
     if (!token) return status(401, { message: 'Missing NAS token' });
@@ -54,22 +56,31 @@ export const backupRoutes = new Elysia({ prefix: '/api' })
     } catch (err) {
       return status(500, { message: errText(err, 'Backup failed') });
     }
-  })
-  .get('/backup/summary', async ({ user, status }) =>
-    user ? getBackupSummary() : status(401, UNAUTHENTICATED)
+  }, doc('NAS ดึงไฟล์สำรองข้อมูล ใช้ token แทนการ login'))
+  .get(
+    '/backup/summary',
+    async ({ user, status }) => (user ? getBackupSummary() : status(401, UNAUTHENTICATED)),
+    doc('จำนวนข้อมูลและการสำรองครั้งล่าสุด')
   )
 
-  .get('/nas-tokens', async ({ user, status }) =>
-    user ? getNasTokens() : status(401, UNAUTHENTICATED)
+  .get(
+    '/nas-tokens',
+    async ({ user, status }) => (user ? getNasTokens() : status(401, UNAUTHENTICATED)),
+    doc('token ของ NAS (ไม่แสดงตัว token)')
   )
-  .post('/nas-tokens', ({ body, user }) =>
-    respond('สร้าง Token ไม่สำเร็จ', () =>
-      createNasToken(user, (body as { name?: unknown } | null)?.name)
-    )
+  .post(
+    '/nas-tokens',
+    ({ body, user }) => respond('สร้าง Token ไม่สำเร็จ', () => createNasToken(user, body?.name)),
+    { body: tokenBody, ...doc('สร้าง token ให้ NAS แสดงตัว token ครั้งเดียว') }
   )
-  .post('/nas-tokens/refresh', ({ user }) =>
-    respond('ตรวจสอบสถานะ Token ไม่สำเร็จ', () => refreshNasTokens(user))
+  .post(
+    '/nas-tokens/refresh',
+    ({ user }) => respond('ตรวจสอบสถานะ Token ไม่สำเร็จ', () => refreshNasTokens(user)),
+    doc('ดูสถานะ token ล่าสุด')
   )
-  .delete('/nas-tokens/:tokenId', ({ params, user }) =>
-    respond('ยกเลิก Token ไม่สำเร็จ', () => revokeNasToken(user, params.tokenId))
+  .delete(
+    '/nas-tokens/:tokenId',
+    ({ params, user }) =>
+      respond('ยกเลิก Token ไม่สำเร็จ', () => revokeNasToken(user, params.tokenId)),
+    doc('ยกเลิก token')
   );

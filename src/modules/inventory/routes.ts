@@ -1,36 +1,55 @@
-import type { StockReportFilters } from './types';
-
 import { Elysia } from 'elysia';
 
 import { authPlugin } from '../../shared/auth-guard';
-import { errText, respond } from '../../shared/errors';
+import { errText, INVALID_INPUT, respond, userMessage } from '../../shared/errors';
 import { formFile, formFiles, formString, readForm } from '../../shared/form-data';
+import { doc } from '../../shared/schema';
 import { createSparePart, getSpareParts, getStockMovements } from './parts.service';
 import { receiveStockBatch, receiveStockByBarcode } from './receive.service';
 import { getStockReport } from './report.service';
+import * as schema from './schema';
 import { createStockReturn, createStockTransfer, getBranchIssueInitialData } from './transfer.service';
 
 const UNAUTHENTICATED = { message: 'Unauthenticated' };
 
 // Handlers must be async; see modules/tickets/routes.ts.
-export const inventoryRoutes = new Elysia({ prefix: '/api' })
+export const inventoryRoutes = new Elysia({ prefix: '/api', tags: ['อะไหล่และสต๊อก'] })
   .use(authPlugin)
 
-  .get('/spare-parts', async ({ user, status }) => (user ? getSpareParts() : status(401, UNAUTHENTICATED)))
-  .get('/stock-movements', async ({ user, status }) =>
-    user ? getStockMovements() : status(401, UNAUTHENTICATED)
+  .get(
+    '/spare-parts',
+    async ({ user, status }) => (user ? getSpareParts() : status(401, UNAUTHENTICATED)),
+    doc('อะไหล่ทั้งหมด')
   )
-  .get('/branch-issue', async ({ user, status }) =>
-    user ? getBranchIssueInitialData() : status(401, UNAUTHENTICATED)
+  .get(
+    '/stock-movements',
+    async ({ user, status }) => (user ? getStockMovements() : status(401, UNAUTHENTICATED)),
+    doc('ประวัติการเคลื่อนไหวสต๊อก')
   )
-  .post('/reports/stock', async ({ body, user, status }) => {
-    if (!user) return status(401, { message: 'กรุณาเข้าสู่ระบบ' });
-    try {
-      return await getStockReport((body as Partial<StockReportFilters> | null) ?? {});
-    } catch (err) {
-      return status(500, { message: errText(err, 'โหลดรายงานสต็อกไม่สำเร็จ') });
+  .get(
+    '/branch-issue',
+    async ({ user, status }) => (user ? getBranchIssueInitialData() : status(401, UNAUTHENTICATED)),
+    doc('ข้อมูลเริ่มต้นของหน้าจ่ายสาขา')
+  )
+  .post(
+    '/reports/stock',
+    async ({ body, user, status }) => {
+      if (!user) return status(401, { message: 'กรุณาเข้าสู่ระบบ' });
+      try {
+        return await getStockReport(body ?? {});
+      } catch (err) {
+        const fallback = 'โหลดรายงานสต็อกไม่สำเร็จ';
+        return status(userMessage(err) ? 400 : 500, { message: errText(err, fallback) });
+      }
+    },
+    {
+      body: schema.reportBody,
+      // This one returns data rather than { ok }, so a refusal is an HTTP error.
+      error: ({ code, status }) =>
+        code === 'VALIDATION' ? status(400, { message: INVALID_INPUT }) : undefined,
+      ...doc('รายงานสต๊อก'),
     }
-  })
+  )
 
   .post(
     '/spare-parts',
@@ -55,16 +74,20 @@ export const inventoryRoutes = new Elysia({ prefix: '/api' })
           image: formFile(form, 'image'),
         });
       }),
-    { parse: 'none' }
+    { parse: 'none', ...doc('เพิ่มอะไหล่ใหม่', schema.partForm) }
   )
 
-  .post('/stock/receive-barcode', ({ body, user }) =>
-    respond('บันทึกรับเข้าไม่สำเร็จ', () =>
-      receiveStockByBarcode(user, (body as { barcode?: unknown } | null)?.barcode)
-    )
+  .post(
+    '/stock/receive-barcode',
+    ({ body, user }) =>
+      respond('บันทึกรับเข้าไม่สำเร็จ', () => receiveStockByBarcode(user, body?.barcode)),
+    { body: schema.barcodeBody, ...doc('รับเข้าทีละชิ้นด้วยบาร์โค้ด') }
   )
-  .post('/stock/receive-batch', ({ body, user }) =>
-    respond('บันทึกรับเข้าเป็นชุดไม่สำเร็จ', () => receiveStockBatch(user, (body as object | null) ?? {}))
+  .post(
+    '/stock/receive-batch',
+    ({ body, user }) =>
+      respond('บันทึกรับเข้าเป็นชุดไม่สำเร็จ', () => receiveStockBatch(user, body ?? {})),
+    { body: schema.batchBody, ...doc('รับเข้าเป็นชุด') }
   )
 
   .post(
@@ -90,7 +113,7 @@ export const inventoryRoutes = new Elysia({ prefix: '/api' })
           },
         });
       }),
-    { parse: 'none' }
+    { parse: 'none', ...doc('จ่ายอะไหล่ออก', schema.transferForm) }
   )
   .post(
     '/stock/returns',
@@ -105,5 +128,5 @@ export const inventoryRoutes = new Elysia({ prefix: '/api' })
           items: formString(form, 'items'),
         });
       }),
-    { parse: 'none' }
+    { parse: 'none', ...doc('รับคืนหรือยกเลิกการจ่าย', schema.returnForm) }
   );
