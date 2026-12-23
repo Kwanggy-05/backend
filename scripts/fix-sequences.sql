@@ -1,5 +1,6 @@
--- Navicat dumps set the counters of unused duplicate sequences.
--- Move the counters the tables really use past the imported ids.
+-- สำหรับ database ที่เคยติดตั้งจาก schema_main.sql หรือไฟล์ dump ของ Navicat
+-- อาการ: login ไม่ได้ หรือบันทึกแล้วขึ้น duplicate key
+-- ไฟล์นี้ปรับแค่ตัวนับ id ให้ต่อจากข้อมูลล่าสุด ไม่แก้ข้อมูล รันซ้ำได้
 DO $$
 DECLARE r record; m bigint;
 BEGIN

@@ -18,17 +18,10 @@ const data = join(work, 'data');
 const hits = join(work, 'hits');
 const [filter, ...bunArgs] = process.argv.slice(2);
 
-const pgEnv = {
-  ...process.env,
-  PGCLIENTENCODING: 'UTF8',
-  PGOPTIONS: '-c client_min_messages=warning',
-};
-
 function pg(tool: string, args: string[]) {
   // Ignored output: on Windows the server would otherwise keep our pipes open.
   const quiet = tool === 'pg_ctl' || tool === 'initdb';
   const res = Bun.spawnSync([join(bin, tool), ...args], {
-    env: pgEnv,
     stdin: 'ignore',
     stdout: 'ignore',
     stderr: quiet ? 'ignore' : 'inherit',
@@ -94,10 +87,17 @@ try {
   started = true;
   const conn = ['-h', '127.0.0.1', '-p', port, '-U', 'postgres'];
   pg('createdb', [...conn, template]);
-  pg('psql', [
-    ...conn, '-X', '-q', '-1', '-d', template, '-v', 'ON_ERROR_STOP=1',
-    '-f', join(root, 'database/schema_main.sql'), '-f', join(root, 'scripts/fix-sequences.sql'),
-  ]);
+  // The same command a new developer uses, so every test run also proves that it works.
+  const setup = Bun.spawnSync([process.execPath, 'scripts/setup-db.ts'], {
+    cwd: root,
+    env: {
+      ...process.env,
+      DATABASE_URL: `postgresql://postgres@127.0.0.1:${port}/${template}`,
+      UPLOAD_DIR: join(work, 'uploads', 'setup'),
+    },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  if (setup.exitCode !== 0) throw new Error('scripts/setup-db.ts failed');
 
   const apiFiles = readdirSync(join(root, 'tests/api')).filter(
     (f) => f.endsWith('.test.ts') && (!filter || f.includes(filter))

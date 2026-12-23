@@ -10,11 +10,10 @@ Backend แยกออกมาจากโปรเจกต์ Next.js (`star
 
 ## Environment
 
-คัดลอก `backend/.env.example` เป็น `backend/.env` แล้วกรอกค่า:
+ค่าใน `.env`:
 
 ```env
 PORT=3001
-DATABASE_URL=postgresql://user:password@localhost:5432/servicedc_db
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=servicedc_db
@@ -22,20 +21,28 @@ DB_USER=postgres
 DB_PASSWORD=
 ```
 
+- ใช้ `DATABASE_URL=postgresql://user:password@host:5432/servicedc_db` แทน `DB_*` ได้ ถ้าใส่ทั้งคู่ `DATABASE_URL` จะถูกใช้
 - `UPLOAD_DIR` (ไม่บังคับ): โฟลเดอร์เก็บไฟล์อัปโหลด ค่าเริ่มต้นคือ `<backend>/uploads`
   (อ้างอิงจากตำแหน่งโปรเจกต์ backend ไม่ขึ้นกับ cwd; ถ้าตั้งเป็น relative path จะ resolve จาก cwd)
   ใช้ทั้งการเขียนไฟล์และ static serving ที่ `/uploads/*`
 - ไฟล์อัปโหลดถูกเสิร์ฟที่ `/uploads/*` และเก็บ path ใน DB เป็น `/uploads/...` เหมือนเดิม
 
-## Run
+## ติดตั้งครั้งแรก
+
+1. สร้าง database เปล่าชื่อ `servicedc_db` (encoding `UTF8`) ใน Navicat
+2. คัดลอก `.env.example` เป็น `.env` แล้วใส่ค่า `DB_*`
+3. รัน
 
 ```bash
-cd backend
 bun install
-bun run dev      # รันแบบ watch ที่ http://localhost:3001
-# หรือ
-bun run start
+bun run db:setup   # สร้างตาราง ใส่ข้อมูลทดสอบและรูป ถ้ามีตารางอยู่แล้วจะหยุดโดยไม่แก้อะไร
+bun run dev        # เปิดที่ http://localhost:3001
 ```
+
+แล้ว login ด้วย `demo@minimals.cc` / `@2Minimal`
+
+ถ้า database เดิมติดตั้งจาก `schema_main.sql` หรือไฟล์ Navicat แล้ว login ไม่ได้ หรือขึ้น `duplicate key`
+ให้รัน `scripts/fix-sequences.sql` ใน Navicat หนึ่งครั้ง
 
 คำสั่งอื่น:
 
@@ -49,26 +56,36 @@ Frontend (`starter-next-ts/`) ต้องตั้ง `API_INTERNAL_URL=http://
 
 ## โครงสร้างโปรเจกต์
 
+กำลังปรับเป็นแบบแบ่งตามเรื่อง ดู [`docs/restructure-plan.md`](docs/restructure-plan.md)
+
 ```
 backend/
 ├─ src/
-│  ├─ index.ts          # Elysia app + static /uploads + route registration
-│  ├─ env.ts            # อ่าน env (PORT, DB_*)
-│  ├─ db.ts             # pg Pool, query, withTransaction, checkDatabaseConnection
-│  ├─ auth.ts           # scrypt password, session cookie, getCurrentUser(request), authPlugin
-│  ├─ types.ts          # DTO types (mirror ฝั่ง frontend)
-│  ├─ lib/              # branches, spare-part-pricing, format helpers
-│  ├─ services/         # business logic แยกตามโดเมน (tickets, members, materials,
-│  │                    #   inventory, settings, notifications, backup) + helpers
-│  └─ routes/           # Elysia route modules (auth, tickets, members, materials,
-│                       #   inventory, settings, notifications, backup, health)
-├─ tests/               # bun:test unit tests (auth, backup adapter)
-├─ uploads/             # ไฟล์อัปโหลด (runtime, gitignored สำหรับไฟล์ใหม่)
-├─ database/            # schema + migrations (ย้ายมาจาก starter-next-ts/database)
-├─ scripts/             # DB scripts (ensure-demo-user, import-mock-data, apply-data-fixes)
-├─ DATABASE_README.md
-└─ DB_REMAINING_FIXES_README.md
+│  ├─ index.ts          # เปิด server
+│  ├─ app.ts            # รวมทุก route และตัวจัดการ error
+│  ├─ config/env.ts     # อ่านและตรวจ .env
+│  ├─ db/client.ts      # การต่อ PostgreSQL และ transaction
+│  ├─ shared/           # สิทธิ์, error, audit log, เลขเอกสาร, รูป, วันที่
+│  ├─ auth.ts           # รหัสผ่านและ session
+│  ├─ types.ts          # ชนิดข้อมูลที่ส่งให้หน้าจอ
+│  ├─ lib/              # สาขา, คำนวณราคาอะไหล่
+│  ├─ services/         # logic และ SQL ของแต่ละเรื่อง (จะย้ายไป modules/)
+│  └─ routes/           # รับส่ง HTTP (จะย้ายไป modules/)
+├─ database/
+│  ├─ schema.sql        # โครงตารางที่ใช้จริง
+│  ├─ seed.sql          # ข้อมูลทดสอบ
+│  ├─ seed-uploads/     # รูปของข้อมูลทดสอบ
+│  ├─ migrations/       # สำหรับ database เก่า (schema.sql รวมไว้แล้ว)
+│  └─ maintenance_control_schema.sql  # ฉบับมีคำอธิบาย ไว้อ่านอย่างเดียว
+├─ scripts/             # setup-db, test, fix-sequences และสคริปต์ข้อมูลเดิม
+├─ tests/
+└─ uploads/             # รูปที่ผู้ใช้อัปโหลด (ไม่เก็บใน git)
 ```
+
+### Error
+
+- ข้อความที่ผู้ใช้ควรเห็นให้ `throw new AppError('...')`
+- error อื่นผู้ใช้จะเห็นแค่ข้อความกลาง รายละเอียดอยู่ใน log ของ backend
 
 ## Auth / Session
 
@@ -157,10 +174,10 @@ backend/
 
 ## Database & Scripts
 
-- schema/migrations อยู่ใน `backend/database/` (ดู `backend/DATABASE_README.md`)
-- `backend/scripts/ensure-demo-user.mjs` — สร้าง/อัปเดตบัญชี demo
-- `backend/scripts/import-mock-data.mjs`, `backend/scripts/apply-data-fixes.mjs` — สคริปต์จัดการข้อมูล
-- สคริปต์อ่านค่า DB จาก `backend/.env` อัตโนมัติ (สามารถส่งผ่าน env ของ shell ได้เช่นกัน)
+- ติดตั้งด้วย `bun run db:setup` รายละเอียดตารางอยู่ใน `DATABASE_README.md`
+- `scripts/ensure-demo-user.mjs` — สร้าง/อัปเดตบัญชี demo
+- `scripts/import-mock-data.mjs`, `scripts/apply-data-fixes.mjs` — สคริปต์จัดการข้อมูล
+- สคริปต์อ่านค่า DB จาก `.env` อัตโนมัติ (สามารถส่งผ่าน env ของ shell ได้เช่นกัน)
 - รันสคริปต์ด้วย `bun scripts/<script>.mjs` (หรือ `node --experimental-strip-types` สำหรับ `import-mock-data.mjs` ที่ import ไฟล์ `.ts`)
 
 ## Tests
