@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 
-import { generateTempPassword, hashPassword, parseCookie, verifyPassword } from '../src/auth';
+import { parseCookie } from '../src/modules/auth/cookie';
+import { generateTempPassword, hashPassword, verifyPassword } from '../src/modules/auth/password';
 
 test('verifyPassword accepts matching password and rejects wrong or disabled', () => {
   const stored = hashPassword('secret');

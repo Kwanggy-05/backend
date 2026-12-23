@@ -5,15 +5,20 @@ import { staticPlugin } from '@elysiajs/static';
 import { swagger } from '@elysiajs/swagger';
 
 import { env } from './config/env';
-import { authRoutes } from './routes/auth';
-import { backupRoutes } from './routes/backup';
-import { healthRoutes } from './routes/health';
+import { assetRoutes } from './modules/assets/routes';
+import { auditLogRoutes } from './modules/audit-logs/routes';
+import { authRoutes } from './modules/auth/routes';
+import { backupRoutes } from './modules/backup/routes';
+import { healthRoutes } from './modules/health/routes';
 import { inventoryRoutes } from './modules/inventory/routes';
+import { masterDataRoutes } from './modules/master-data/routes';
 import { materialRoutes } from './modules/materials/routes';
-import { memberRoutes } from './routes/members';
-import { notificationRoutes } from './routes/notifications';
-import { settingsRoutes } from './routes/settings';
+import { memberRoutes } from './modules/members/routes';
+import { notificationRoutes } from './modules/notifications/routes';
+import { pmPlanRoutes } from './modules/pm-plans/routes';
+import { reportRoutes } from './modules/reports/routes';
 import { ticketRoutes } from './modules/tickets/routes';
+import { intelligenceRoutes } from './routes/intelligence';
 
 mkdirSync(env.uploadRoot, { recursive: true });
 
@@ -39,5 +44,10 @@ export const app = new Elysia()
   .use(memberRoutes)
   .use(materialRoutes)
   .use(inventoryRoutes)
-  .use(settingsRoutes)
+  .use(masterDataRoutes)
+  .use(assetRoutes)
+  .use(pmPlanRoutes)
+  .use(reportRoutes)
+  .use(auditLogRoutes)
+  .use(intelligenceRoutes)
   .use(notificationRoutes);

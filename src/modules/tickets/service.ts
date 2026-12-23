@@ -116,6 +116,10 @@ async function findAsset(client: PoolClient, id: number | null) {
   return asset;
 }
 
+/** The reporter's own section, or else the first one in the list. */
+const sectionOf = async (client: PoolClient, reporter: McUser) =>
+  reporter.sectionId ?? (await repo.listMasterOptions(client, 'section'))[0]?.id ?? null;
+
 // ---------------------------------------------------------------- reporting a problem
 
 export type NewTicketInput = {
@@ -145,8 +149,7 @@ export async function createTicket(user: McUser | null, input: NewTicketInput) {
     const category = await findCategory(client, categoryId);
     await checkZone(client, zoneId);
     const asset = await findAsset(client, assetId);
-    const sectionId =
-      reporter.sectionId ?? (await repo.listMasterOptions(client, 'section'))[0]?.id ?? null;
+    const sectionId = await sectionOf(client, reporter);
 
     const no = await nextTicketNo(client);
     const ticketId = await repo.insertTicket(client, {
@@ -201,6 +204,48 @@ export async function createTicket(user: McUser | null, input: NewTicketInput) {
   });
 
   return { ticketNo };
+}
+
+/** Creates the ticket for a maintenance plan, as part of the caller's transaction. */
+export async function createTicketForPlan(
+  client: PoolClient,
+  reporter: McUser,
+  plan: {
+    planId: string;
+    issue: string;
+    asset: { id: string; code: string; name: string };
+    location: string | null;
+    zoneId: string | null;
+  }
+) {
+  const category = await repo.findPmCategory(client);
+  if (!category) throw new AppError('ไม่พบประเภทงานสำหรับใบงาน PM');
+
+  const ticketNo = await nextTicketNo(client);
+  const ticketId = await repo.insertTicket(client, {
+    ticketNo,
+    queueNo: await repo.nextQueueNo(client),
+    reporter,
+    sectionId: await sectionOf(client, reporter),
+    categoryId: category.id,
+    categoryShort: categoryShort(category),
+    issue: plan.issue,
+    deviceName: plan.asset.name,
+    location: plan.location,
+    zoneId: plan.zoneId,
+    assetId: plan.asset.id,
+    assetCode: plan.asset.code,
+    urgency: 'normal',
+    pmPlanId: plan.planId,
+  });
+  await repo.insertHistory(client, {
+    ticketId,
+    from: null,
+    to: 'waiting',
+    by: reporter,
+    note: `สร้างจากแผน PM #${plan.planId}`,
+  });
+  return ticketNo;
 }
 
 // ---------------------------------------------------------------- who does the work

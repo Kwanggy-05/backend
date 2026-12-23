@@ -2,13 +2,14 @@ import type { McRole, McUser } from '../types';
 
 import { Elysia } from 'elysia';
 
-import { getCurrentUser } from '../auth';
+import { sessionToken } from '../modules/auth/cookie';
+import { getUserByToken } from '../modules/auth/service';
 import { AppError } from './errors';
 
 /** Gives every route in a module the signed-in user, or null. */
 export const authPlugin = new Elysia({ name: 'auth' }).derive(
   { as: 'scoped' },
-  async ({ request }) => ({ user: await getCurrentUser(request) })
+  async ({ request }) => ({ user: await getUserByToken(sessionToken(request)) })
 );
 
 /** Who may repair tickets and handle stock: everybody except plain reporters. */
@@ -22,16 +23,4 @@ export function requireRole(user: McUser | null, allowed?: McRole[]): McUser {
     throw new AppError('ไม่มีสิทธิ์ดำเนินการนี้');
   }
   return user;
-}
-
-/** Older form of requireRole, used by the services that are not modules yet. */
-export function requireActor(
-  user: McUser | null,
-  required: McRole[] = []
-): { user: McUser } | { error: string } {
-  if (!user) return { error: 'กรุณาเข้าสู่ระบบ' };
-  if (required.length > 0 && !required.some((role) => user.roles[role])) {
-    return { error: 'ไม่มีสิทธิ์ดำเนินการนี้' };
-  }
-  return { user };
 }

@@ -25,8 +25,8 @@ test('when the database fails, the user gets a general message without internal 
   });
 });
 
-test('fields missing from the request do not expose code details', async () => {
-  expect((await call(admin, 'POST', '/api/assets', {})).body).toEqual(fail('บันทึกอุปกรณ์ไม่สำเร็จ'));
+test('fields missing from the request are named, without code details', async () => {
+  expect((await call(admin, 'POST', '/api/assets', {})).body).toEqual(fail('กรุณากรอกรหัสทรัพย์สินและชื่ออุปกรณ์'));
 });
 
 test.each(READS)('%s hides the details when the database fails', async (path) => {

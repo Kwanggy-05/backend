@@ -4,7 +4,7 @@ import { afterAll } from 'bun:test';
 
 import pool from '../../src/db/client';
 import { app } from '../../src/app';
-import { hashPassword } from '../../src/auth';
+import { hashPassword } from '../../src/modules/auth/password';
 
 // ---------------------------------------------------------------- safety
 

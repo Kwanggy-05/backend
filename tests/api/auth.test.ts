@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test';
 
-import { hashPassword } from '../../src/auth';
+import { hashPassword } from '../../src/modules/auth/password';
 import { call, PASSWORD, row, rows, signedIn } from './support';
 
 const signIn = (body: unknown, headers = {}) => call(null, 'POST', '/api/auth/sign-in', body, headers);

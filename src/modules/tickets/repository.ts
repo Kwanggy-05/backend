@@ -201,6 +201,17 @@ export async function findMasterOption(db: Queryable, group: 'job_category' | 'z
   return res.rows[0] ?? null;
 }
 
+/** The job type for maintenance tickets, or else the first one in the list. */
+export async function findPmCategory(db: Queryable) {
+  const res = await db.query<Option>(
+    `SELECT id, code, name FROM master_data
+     WHERE group_code = 'job_category' AND is_active
+     ORDER BY (code = 'JOB-PM-ASRS') DESC, sort_order, code
+     LIMIT 1`
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function findAsset(db: Queryable, id: number) {
   const res = await db.query<Option>(
     `SELECT id, asset_code AS code, name FROM assets WHERE id = $1 AND is_active`,
@@ -316,6 +327,8 @@ export type NewTicket = {
   assetId: string | null;
   assetCode: string | null;
   urgency: Urgency;
+  /** The maintenance plan it was made from, if it was not reported by a person. */
+  pmPlanId?: string;
 };
 
 export async function insertTicket(db: Queryable, t: NewTicket) {
@@ -323,10 +336,10 @@ export async function insertTicket(db: Queryable, t: NewTicket) {
     `INSERT INTO tickets (
        ticket_no, queue_no, reporter_id, reporter_name, reporter_dept, reporter_phone,
        section_id, category_id, category_short, issue, device_name, location,
-       zone_id, asset_id, asset_code, urgency, status, source, created_by
+       zone_id, asset_id, asset_code, urgency, status, source, pm_plan_id, created_by
      )
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-             $16::urgency_level, 'waiting', 'user', $3)
+             $16::urgency_level, 'waiting', $17, $18, $3)
      RETURNING id`,
     [
       t.ticketNo,
@@ -345,6 +358,8 @@ export async function insertTicket(db: Queryable, t: NewTicket) {
       t.assetId,
       t.assetCode,
       t.urgency,
+      t.pmPlanId ? 'pm' : 'user',
+      t.pmPlanId ?? null,
     ]
   );
   return res.rows[0]!.id;

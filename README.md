@@ -56,21 +56,32 @@ Frontend (`starter-next-ts/`) ต้องตั้ง `API_INTERNAL_URL=http://
 
 ## โครงสร้างโปรเจกต์
 
-กำลังปรับเป็นแบบแบ่งตามเรื่อง ดู [`docs/restructure-plan.md`](docs/restructure-plan.md)
+แบ่งตามเรื่อง เหตุผลและแผนอยู่ใน [`docs/restructure-plan.md`](docs/restructure-plan.md)
 
 ```
 backend/
 ├─ src/
 │  ├─ index.ts          # เปิด server
-│  ├─ app.ts            # รวมทุก route และตัวจัดการ error
+│  ├─ app.ts            # รวมทุก module และตัวจัดการ error
 │  ├─ config/env.ts     # อ่านและตรวจ .env
 │  ├─ db/client.ts      # การต่อ PostgreSQL และ transaction
 │  ├─ shared/           # สิทธิ์, error, audit log, เลขเอกสาร, รูป, วันที่
-│  ├─ auth.ts           # รหัสผ่านและ session
-│  ├─ types.ts          # ชนิดข้อมูลที่ส่งให้หน้าจอ
-│  ├─ modules/          # แต่ละเรื่องอยู่ในโฟลเดอร์ของตัวเอง ต้นแบบคือ tickets/
-│  ├─ services/         # logic และ SQL ของเรื่องที่ยังไม่ย้าย
-│  └─ routes/           # รับส่ง HTTP ของเรื่องที่ยังไม่ย้าย
+│  ├─ types.ts          # ข้อมูลผู้ใช้ที่ทุกเรื่องใช้ร่วมกัน
+│  ├─ modules/
+│  │  ├─ auth/          # login, session, ใครออนไลน์
+│  │  ├─ tickets/       # ใบแจ้งซ่อม
+│  │  ├─ inventory/     # อะไหล่, รับเข้า, จ่ายและคืน, รายงานสต๊อก
+│  │  ├─ materials/     # ขอเบิกอะไหล่
+│  │  ├─ members/       # สมาชิก
+│  │  ├─ master-data/   # สถานที่, โซน, ประเภทงาน ฯลฯ
+│  │  ├─ assets/        # เครื่องจักร
+│  │  ├─ pm-plans/      # แผน PM และสร้างใบงานตามแผน
+│  │  ├─ reports/       # ข้อความ LINE, กำลังคน
+│  │  ├─ audit-logs/    # ดูประวัติการใช้งาน
+│  │  ├─ notifications/ # แจ้งเตือน
+│  │  ├─ backup/        # สำรองข้อมูล, NAS token
+│  │  └─ health/        # สถานะ database
+│  └─ services/, routes/ intelligence.ts  # รอยืนยันว่าจะตัดหน้านี้ไหม
 ├─ database/
 │  ├─ schema.sql        # โครงตารางที่ใช้จริง
 │  ├─ seed.sql          # ข้อมูลทดสอบ
