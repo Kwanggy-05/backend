@@ -131,3 +131,14 @@ export async function whileInsertsFail(table: string, run: () => Promise<void>) 
 export const NOT_SIGNED_IN = { ok: false, error: 'กรุณาเข้าสู่ระบบ' };
 export const NOT_ALLOWED = { ok: false, error: 'ไม่มีสิทธิ์ดำเนินการนี้' };
 export const fail = (error: string) => ({ ok: false, error });
+
+/** Replaces whatever differs between runs, so records can be compared with a snapshot. */
+export function steady(value: unknown, names: Record<string, string> = {}) {
+  let json = JSON.stringify(value)
+    .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'FILE')
+    .replace(/\b(BI|RT|CN|GR)-\d{6}-/g, '$1-DATE-')
+    .replace(/\b(MT|MR)-\d{4}-/g, '$1-DATE-')
+    .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, (time) => (time.startsWith('2026-12-20') ? time : 'TIME'));
+  for (const [from, to] of Object.entries(names)) json = json.replaceAll(from, to);
+  return JSON.parse(json);
+}

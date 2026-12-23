@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 
-import { call, fail, form, photo, row, rows, signedIn, whileInsertsFail, type Session } from './support';
+import { call, fail, form, photo, row, rows, signedIn, steady, whileInsertsFail, type Session } from './support';
 
 let tech: Session;
 beforeAll(async () => {
@@ -294,4 +294,44 @@ describe('stock report', () => {
     // Dates given the wrong way round are swapped.
     expect(await range({ period: 'custom', from: '2026-03-09', to: '2026-03-01' })).toEqual({ from: '2026-03-01', to: '2026-03-09' });
   });
+});
+
+test('every action leaves the same records behind', async () => {
+  const since = await row(`SELECT (SELECT max(id) FROM audit_logs) AS audit, (SELECT max(id) FROM notifications) AS notes,
+    (SELECT max(id) FROM stock_movements) AS moves, (SELECT COALESCE(max(id), 0) FROM stock_transfer_docs) AS docs,
+    (SELECT COALESCE(max(id), 0) FROM stock_returns) AS returns`);
+  const a = (await addPart({ code: 'TR-A', barcode: 'TR-BAR', vatRate: '7', costInput: '33.33', supplierName: 'ร้าน', image: photo() })).body.item;
+  const b = (await addPart({ code: 'TR-B', stockQty: '0', priceMode: 'incl', categoryId: '32' })).body.item;
+  await call(tech, 'POST', '/api/stock/receive-barcode', { barcode: 'TR-BAR' });
+  await call(tech, 'POST', '/api/stock/receive-batch', { barcode: 'TR-B', qty: 4.9 });
+  const when = { transferAt: '2026-12-20T08:00', note: 'หมายเหตุ' };
+  const sent = await transfer([{ partId: a.id, qty: 2 }, { partId: b.id, qty: 1 }], {
+    ...when, sourceAddress: 'คลัง', senderName: 'ส่ง', signatureSender: photo(), signatureReceiver: photo(), evidence: [photo(), photo('b.png')],
+  });
+  const lent = await transfer([{ partId: a.id, qty: 1 }], { ...when, mode: 'loan' });
+  const built = await transfer([{ partId: b.id, qty: 2 }], { ...when, mode: 'assembly' });
+  const back = (refDocNo: string, returnType: string, items: object[]) =>
+    call(tech, 'POST', '/api/stock/returns', form({ refDocNo, returnType, items: JSON.stringify(items), returnedAt: '2026-12-20T09:00', note: 'คืน' }));
+  const results = [
+    await back(lent.body.docNo, 'loan_return', [{ partId: a.id, qty: 1 }]),
+    await back(built.body.docNo, 'assembly_receive', [{ partId: b.id, qty: 1 }]),
+    await back(sent.body.docNo, 'cancel', [{ partId: a.id, qty: 2 }, { partId: b.id, qty: 1 }]),
+  ];
+  expect(results.map((r) => r.body.ok)).toEqual([true, true, true]);
+
+  const records = {
+    audit: await rows(`SELECT actor_name, action, entity_type, entity_id, detail FROM audit_logs WHERE id > $1 ORDER BY id`, [since.audit]),
+    notifications: await rows(`SELECT user_id, title, message, type, ref_type FROM notifications WHERE id > $1 ORDER BY id`, [since.notes]),
+    movements: await rows(
+      `SELECT part_name, movement_type::text, quantity_change, balance_after, ref_doc, actor_name, note, occurred_at FROM stock_movements WHERE id > $1 ORDER BY id`,
+      [since.moves]
+    ),
+    parts: await rows(`SELECT * FROM spare_parts WHERE code IN ('TR-A', 'TR-B') ORDER BY code`),
+    docs: await rows(`SELECT * FROM stock_transfer_docs WHERE id > $1 ORDER BY id`, [since.docs]),
+    items: await rows(`SELECT part_code, part_name, barcode, qty, unit, unit_cost, amount FROM stock_transfer_items WHERE doc_id > $1 ORDER BY id`, [since.docs]),
+    evidence: await rows(`SELECT file_path, file_name, mime_type, size_bytes FROM stock_transfer_evidence WHERE doc_id > $1 ORDER BY id`, [since.docs]),
+    returns: await rows(`SELECT doc_no, ref_doc_no, return_type::text, returned_at, note FROM stock_returns WHERE id > $1 ORDER BY id`, [since.returns]),
+    returnItems: await rows(`SELECT part_code, part_name, qty, unit, note FROM stock_return_items WHERE return_id > $1 ORDER BY id`, [since.returns]),
+  };
+  expect(steady(records)).toMatchSnapshot();
 });

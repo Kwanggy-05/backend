@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test';
 
-import { call, fail, form, photo, row, rows, signedIn, whileInsertsFail, type Session } from './support';
+import { call, fail, form, photo, row, rows, signedIn, steady, whileInsertsFail, type Session } from './support';
 
 let reporter: Session;
 let supervisor: Session;
@@ -146,4 +146,43 @@ test('requests are refused without a valid ticket, part or quantity', async () =
   expect((await ask({ ticketNo: await ticketIn('closed'), partId, qty: 1 })).body).toEqual(
     fail('ไม่สามารถขอเบิกอะไหล่ให้ใบงานที่ปิดหรือยกเลิกแล้วได้')
   );
+});
+
+test('every action leaves the same records behind', async () => {
+  const { audit } = await row(`SELECT max(id) AS audit FROM audit_logs`);
+  const ticketNo = await ticketIn('waiting_parts');
+  const partId = await part(9);
+  const first = (await ask({ ticketNo, partId, qty: 2.9, note: 'ก' })).body.item.id;
+  const second = (await ask({ ticketNo, partId, qty: 1 })).body.item.id;
+  const third = (await ask({ ticketNo, partId, qty: 1 })).body.item.id;
+  await decide(first, 'approve');
+  await decide(second, 'reject', { reason: ' ไม่ใช้ ' });
+  await rows(`UPDATE material_requests SET status = 'approved', erp_doc_no = 'ERP-X' WHERE request_no = $1`, [third]);
+  await decide(third, 'issue');
+
+  const names = { [ticketNo.slice(-5)]: 'TICKET', [first.slice(-3)]: 'R1', [second.slice(-3)]: 'R2', [third.slice(-3)]: 'R3' };
+  const asked = [first, second, third];
+  const id = await row(`SELECT id FROM material_requests WHERE request_no = $1`, [first]);
+  expect(
+    steady(
+      {
+        audit: await rows(`SELECT actor_name, action, entity_type, entity_id, detail FROM audit_logs WHERE id > $1 AND entity_type = 'material_request' ORDER BY id`, [audit]),
+        requests: await rows(
+          `SELECT part_code, part_name, qty, unit, requester_name, status::text, erp_doc_no, note, approved_by IS NOT NULL AS has_approver, approved_at IS NOT NULL AS has_time
+           FROM material_requests WHERE request_no = ANY($1) ORDER BY id`,
+          [asked]
+        ),
+        movements: await rows(
+          `SELECT part_name, movement_type::text, quantity_change, balance_after, ref_doc, actor_name, note FROM stock_movements WHERE part_id = $1 ORDER BY id`,
+          [partId]
+        ),
+        history: await rows(
+          `SELECT from_status::text, to_status::text, changed_by_name, note FROM ticket_status_history WHERE ticket_id = (SELECT id FROM tickets WHERE ticket_no = $1) ORDER BY id`,
+          [ticketNo]
+        ),
+        ticket: await ticket(ticketNo),
+      },
+      { [`ERP-IS-${88250 + Number(id.id)}`]: 'ERP-NEW', ...names }
+    )
+  ).toMatchSnapshot();
 });
