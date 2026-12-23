@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test';
 
-import { call, fail, row, signedIn, type Session } from './support';
+import { call, fail, row, rows, signedIn, steady, type Session } from './support';
 
 let admin: Session;
 beforeAll(async () => {
@@ -76,4 +76,32 @@ test('the NAS is refused without a valid token, even with an admin session', asy
 test('token names are required and unknown tokens cannot be revoked', async () => {
   expect((await call(admin, 'POST', '/api/nas-tokens', { name: ' ' })).body).toEqual(fail('กรุณาระบุชื่อ Token'));
   expect((await call(admin, 'DELETE', '/api/nas-tokens/999999')).body).toEqual(fail('ไม่พบ Token'));
+});
+
+test('the exported data is the same, list by list', async () => {
+  const { body } = await call(admin, 'GET', EXPORT);
+  const digest = (value: unknown) => new Bun.CryptoHasher('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
+  // Users and the audit log contain this test's own sign-in.
+  const growing = /user|member|account|audit|log|exported/i;
+  const contents = Object.entries(body.data ?? body).filter(([key]) => !growing.test(key));
+  expect(contents.length).toBeGreaterThan(3);
+  expect(contents.map(([key, value]) => [key, digest(value)])).toMatchSnapshot();
+});
+
+test('every action leaves the same records behind', async () => {
+  const { audit } = await row(`SELECT max(id) AS audit FROM audit_logs`);
+  const { item } = (await call(admin, 'POST', '/api/nas-tokens', { name: 'เทส' })).body;
+  await call(admin, 'DELETE', `/api/nas-tokens/${item.id}`);
+  await call(admin, 'DELETE', `/api/nas-tokens/${item.id}`);
+  await call(admin, 'GET', EXPORT);
+  expect(
+    steady({
+      audit: await rows(`SELECT actor_name, action, entity_type, entity_id = $2 AS about_token, detail FROM audit_logs WHERE id > $1 ORDER BY id`, [audit, item.id]),
+      run: await row(
+        `SELECT mode::text, status::text, regexp_replace(file_path, '\\d{4}-\\d{2}-\\d{2}', 'DATE') AS file_path, table_counts - 'audit_logs' - 'users' AS table_counts,
+                image_count, image_size_bytes, error_message, duration_ms IS NOT NULL AS timed
+         FROM backup_runs ORDER BY id DESC LIMIT 1`
+      ),
+    })
+  ).toMatchSnapshot();
 });

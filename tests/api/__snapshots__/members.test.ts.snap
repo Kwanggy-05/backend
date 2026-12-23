@@ -1,0 +1,84 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`every action leaves the same records behind 1`] = `
+{
+  "audit": [
+    {
+      "about_member": true,
+      "action": "user.create",
+      "actor_name": "B-ADMIN",
+      "detail": {
+        "employeeCode": "B-TRAIL",
+        "roles": {
+          "admin": true,
+        },
+      },
+      "entity_type": "user",
+    },
+    {
+      "about_member": true,
+      "action": "user.update",
+      "actor_name": "B-ADMIN",
+      "detail": {
+        "employeeCode": "B-TRAIL",
+        "fullName": "แก้",
+      },
+      "entity_type": "user",
+    },
+    {
+      "about_member": true,
+      "action": "user.role_update",
+      "actor_name": "B-ADMIN",
+      "detail": {
+        "role": "reporter",
+        "value": true,
+      },
+      "entity_type": "user",
+    },
+    {
+      "about_member": true,
+      "action": "user.status_update",
+      "actor_name": "B-ADMIN",
+      "detail": {
+        "status": "suspended",
+      },
+      "entity_type": "user",
+    },
+    {
+      "about_member": true,
+      "action": "user.status_update",
+      "actor_name": "B-ADMIN",
+      "detail": {
+        "status": "active",
+      },
+      "entity_type": "user",
+    },
+    {
+      "about_member": true,
+      "action": "user.reset_password",
+      "actor_name": "B-ADMIN",
+      "detail": {
+        "employeeCode": "B-TRAIL",
+      },
+      "entity_type": "user",
+    },
+  ],
+  "member": {
+    "account_status": "active",
+    "department": null,
+    "employee_code": "B-TRAIL",
+    "full_name": "แก้",
+    "is_admin": true,
+    "is_reporter": true,
+    "is_supervisor": false,
+    "is_technician": false,
+    "must_change_password": true,
+    "nickname": null,
+    "online": false,
+    "password_changed_at": null,
+    "phone": "1234",
+    "position": null,
+    "section_id": null,
+  },
+}
+`;

@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test';
 
-import { call, fail, row, rows, signedIn, whileInsertsFail, type Session } from './support';
+import { call, fail, row, rows, signedIn, steady, whileInsertsFail, type Session } from './support';
 
 let admin: Session;
 beforeAll(async () => {
@@ -126,4 +126,49 @@ test('LINE report snapshot', async () => {
   ).toEqual({ period_type: 'monthly', period_from: '2026-12-01', period_to: null, section: 'SEC-ASRS', filters: { a: 1 }, content: 'สรุป' });
   expect(await post('/api/reports/line-snapshot', { content: ' ' })).toEqual(fail('ข้อความรายงานว่างเปล่า'));
   expect(await post('/api/reports/line-snapshot', { content: 'x'.repeat(50001) })).toEqual(fail('ข้อความรายงานยาวเกินกำหนด'));
+});
+
+test('every action leaves the same records behind', async () => {
+  const since = await row(`SELECT (SELECT max(id) FROM audit_logs) AS audit, (SELECT max(id) FROM notifications) AS notes, (SELECT max(id) FROM tickets) AS tickets`);
+  await rows(`UPDATE pm_plans SET next_due = NULL`);
+  const zone = (await post('/api/master-data', { group: 'โซน', code: 'TR-Z', name: 'โซนเทส', parentId: '-', order: 'x' })).item;
+  const place = { location: 'ที่ใหม่ของเทส', zoneId: zone.id };
+  const asset = (await post('/api/assets', { code: 'TR-AST', name: 'เครื่องเทส', model: ' ', serial: 'SN', ...place })).item;
+  await post('/api/assets', { code: 'TR-AST2', name: 'เครื่องเทส 2', zone: 'โซนที่พิมพ์เอง' });
+  await post('/api/pm-plans', { assetId: asset.id, name: 'แผนเทส', frequency: 7.9, nextDue: '2026-01-01' });
+  const made = await post('/api/pm-plans/generate-due');
+  await call(admin, 'PUT', '/api/settings/manpower', { techCount: '7', asrsCount: 2.5 });
+  await post('/api/reports/line-snapshot', { content: 'ข้อความ', periodType: '', section: 'maint' });
+
+  expect(
+    steady(
+      {
+        audit: await rows(
+          `SELECT actor_name, action, entity_type, CASE WHEN entity_type IN ('pm_plan', 'report_snapshot') THEN NULL ELSE entity_id END AS entity_id,
+                  detail - 'locationId' - 'zoneId' AS detail
+           FROM audit_logs WHERE id > $1 ORDER BY id`,
+          [since.audit]
+        ),
+        notifications: await rows(`SELECT user_id, title, message, type, ref_type, ref_id FROM notifications WHERE id > $1 ORDER BY id`, [since.notes]),
+        tickets: await rows(
+          `SELECT reporter_name, reporter_dept, reporter_phone, section_id, category_id, category_short, issue, device_name, location,
+                  zone_id IS NOT NULL AS has_zone, asset_code, urgency::text, status::text, source, technician_id, created_by IS NOT NULL AS has_creator
+           FROM tickets WHERE id > $1 ORDER BY id`,
+          [since.tickets]
+        ),
+        history: await rows(
+          `SELECT from_status::text, to_status::text, changed_by_name, regexp_replace(note, '#\\d+', '#ID') AS note
+           FROM ticket_status_history WHERE ticket_id > $1 ORDER BY id`,
+          [since.tickets]
+        ),
+        masterData: await rows(
+          `SELECT group_code, code, name, parent_id, sort_order, is_active FROM master_data
+           WHERE code = 'TR-Z' OR name IN ('ที่ใหม่ของเทส', 'โซนที่พิมพ์เอง') ORDER BY id`
+        ),
+        setting: await row(`SELECT key, value, description FROM app_settings WHERE key = 'manpower'`),
+        report: await row(`SELECT report_type::text, period_type, period_from, period_to, section_id, filters, content FROM report_snapshots ORDER BY id DESC LIMIT 1`),
+      },
+      { [made.created[0].ticketNo.slice(-5)]: 'TICKET' }
+    )
+  ).toMatchSnapshot();
 });

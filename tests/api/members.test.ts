@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test';
 
-import { call, fail, PASSWORD, row, signedIn, type Session } from './support';
+import { call, fail, PASSWORD, row, rows, signedIn, steady, type Session } from './support';
 
 let admin: Session;
 let sectionId: string;
@@ -135,4 +135,25 @@ test('presence shows who is online', async () => {
   const refreshed = (await call(admin, 'POST', '/api/members/refresh-online')).body;
   expect(refreshed.ok).toBe(true);
   expect(refreshed.members).toEqual((await call(admin, 'GET', '/api/members')).body);
+});
+
+test('every action leaves the same records behind', async () => {
+  const { audit } = await row(`SELECT max(id) AS audit FROM audit_logs`);
+  const { id } = (await add({ employeeCode: 'B-TRAIL', nickname: ' ', roles: { admin: true } })).body.member;
+  await call(admin, 'PATCH', `/api/members/${id}`, { employeeCode: 'B-TRAIL', fullName: 'แก้', phone: ' 1234 ' });
+  await call(admin, 'PATCH', `/api/members/${id}/role`, { role: 'reporter', value: true });
+  await call(admin, 'PATCH', `/api/members/${id}/status`, { status: 'ระงับชั่วคราว' });
+  await call(admin, 'PATCH', `/api/members/${id}/status`, { status: 'ใช้งาน' });
+  await call(admin, 'POST', `/api/members/${id}/reset-password`, {});
+  expect(
+    steady({
+      audit: await rows(`SELECT actor_name, action, entity_type, entity_id = $2 AS about_member, detail FROM audit_logs WHERE id > $1 ORDER BY id`, [audit, id]),
+      member: await row(
+        `SELECT employee_code, full_name, nickname, department, position, section_id, phone, account_status::text, online,
+                is_reporter, is_technician, is_supervisor, is_admin, must_change_password, password_changed_at
+         FROM users WHERE id = $1`,
+        [id]
+      ),
+    })
+  ).toMatchSnapshot();
 });
