@@ -30,7 +30,7 @@ export const partForm = formBody(
     costInput: 'ราคาต่อหน่วย',
     priceMode: 'excl = ราคายังไม่รวม VAT, incl = รวมแล้ว',
     vatRate: 'VAT เป็นเปอร์เซ็นต์ 0-100',
-    reorderPoint: 'จุดสั่งซื้อ',
+    reorderPoint: 'เกณฑ์แจ้งเตือนสต๊อกต่ำ',
     stockQty: 'จำนวนเริ่มต้น',
     supplierName: 'ผู้ขาย',
     storageLocation: 'ที่เก็บ',
@@ -38,6 +38,25 @@ export const partForm = formBody(
     categoryId: 'id ประเภทอะไหล่',
   },
   { image: 'รูปอะไหล่ 1 รูป' }
+);
+
+export const partUpdateForm = formBody(
+  {
+    name: 'ชื่อ (จำเป็น)',
+    unit: 'หน่วยนับ (จำเป็น)',
+    code: 'รหัส (จำเป็น)',
+    barcode: 'บาร์โค้ด',
+    erpMaterialCode: 'รหัสใน ERP',
+    costInput: 'ราคาต่อหน่วย',
+    priceMode: 'excl = ราคายังไม่รวม VAT, incl = รวมแล้ว',
+    vatRate: 'VAT เป็นเปอร์เซ็นต์ 0-100',
+    reorderPoint: 'เกณฑ์แจ้งเตือนสต๊อกต่ำ',
+    supplierName: 'ผู้ขาย',
+    storageLocation: 'ที่เก็บ',
+    isExternalPurchase: 'true = ซื้อจากภายนอก',
+    categoryId: 'id ประเภทอะไหล่',
+  },
+  { image: 'รูปอะไหล่ใหม่ 1 รูป', removeImage: 'true = ลบรูปเดิม' }
 );
 
 export const transferForm = formBody(

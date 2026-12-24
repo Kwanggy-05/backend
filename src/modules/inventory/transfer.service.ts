@@ -1,6 +1,6 @@
 // Sending parts to a branch, lending them, using them for assembly, and getting them back.
 import type { McUser } from '../../types';
-import type { BranchIssueInitialData } from './types';
+import type { BranchIssueInitialData, BranchTransferDetailView } from './types';
 
 import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
@@ -12,7 +12,7 @@ import { positiveInteger, textOrNull } from '../../shared/input';
 import { saveImageFile, validateImageFile } from '../../shared/uploads';
 import { insertNotification } from '../notifications/repository';
 import { ALL_BRANCHES, isKnownBranch } from './branches';
-import { toTransfer } from './mapper';
+import { toTransfer, toTransferDetail } from './mapper';
 import { lockParts, moveStock, type MovementType } from './parts.repository';
 import { getSpareParts } from './parts.service';
 import { getStockReport } from './report.service';
@@ -21,22 +21,47 @@ import * as repo from './transfer.repository';
 export async function getBranchIssueInitialData(): Promise<BranchIssueInitialData> {
   const today = bangkokToday();
   const month = today.slice(0, 7);
-  const [parts, docs, items, initialReport] = await Promise.all([
+  const [parts, docs, items, returnedRows, initialReport] = await Promise.all([
     getSpareParts(),
     repo.listRecentTransfers(pool),
     repo.listTransferItems(pool),
+    repo.listReturnedQuantities(pool),
     getStockReport({ tab: 'stock', period: 'monthly', month }),
   ]);
   const itemsByDoc = Map.groupBy(items, (item) => item.doc_id);
+  const returnedByDoc = new Map<string, Map<number, number>>();
+  for (const row of returnedRows) {
+    let byPart = returnedByDoc.get(row.ref_doc_id);
+    if (!byPart) {
+      byPart = new Map();
+      returnedByDoc.set(row.ref_doc_id, byPart);
+    }
+    byPart.set(Number(row.part_id), row.qty);
+  }
 
   return {
     branches: ALL_BRANCHES.map((name, index) => ({ id: String(index + 1), code: '', name })),
     parts,
-    docs: docs.map((doc) => toTransfer(doc, itemsByDoc.get(doc.id) ?? [])),
+    docs: docs.map((doc) =>
+      toTransfer(doc, itemsByDoc.get(doc.id) ?? [], returnedByDoc.get(doc.id))
+    ),
     initialReport,
     today,
     month,
   };
+}
+
+export async function getStockTransferDetail(
+  docNo: string
+): Promise<BranchTransferDetailView | null> {
+  const doc = await repo.findTransferByDocNo(pool, docNo);
+  if (!doc) return null;
+  const [items, evidence, returned] = await Promise.all([
+    repo.listItemsOf(pool, doc.id),
+    repo.listEvidenceOf(pool, doc.id),
+    repo.returnedQuantities(pool, doc.id),
+  ]);
+  return toTransferDetail(doc, items, evidence, returned);
 }
 
 /** Reads the chosen parts as { part id -> quantity }; a part listed twice is added up. */

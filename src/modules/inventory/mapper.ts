@@ -1,9 +1,15 @@
 import type { MovementRow, MovementType, PartRow } from './parts.repository';
 import type { MovementReportRow, StockRow } from './report.repository';
-import type { TransferItemRow, TransferRow } from './transfer.repository';
+import type {
+  EvidenceRow,
+  TransferDetailRow,
+  TransferItemRow,
+  TransferRow,
+} from './transfer.repository';
 import type {
   BranchTransferDocView,
   BranchTransferItemView,
+  BranchTransferDetailView,
   SparePartItem,
   StockMovement,
   StockReportRow,
@@ -58,7 +64,10 @@ export function toMovement(row: MovementRow): StockMovement {
   };
 }
 
-function toTransferItem(row: TransferItemRow): BranchTransferItemView {
+function toTransferItem(
+  row: TransferItemRow,
+  returnedByPart?: Map<number, number>
+): BranchTransferItemView {
   return {
     id: row.id,
     partId: row.part_id ?? '',
@@ -66,13 +75,18 @@ function toTransferItem(row: TransferItemRow): BranchTransferItemView {
     partName: row.part_name,
     barcode: row.barcode ?? '',
     qty: row.qty,
+    returnedQty: returnedByPart?.get(Number(row.part_id)) ?? 0,
     unit: row.unit,
     unitCost: Number(row.unit_cost),
     amount: Number(row.amount),
   };
 }
 
-export function toTransfer(row: TransferRow, items: TransferItemRow[]): BranchTransferDocView {
+export function toTransfer(
+  row: TransferRow,
+  items: TransferItemRow[],
+  returnedByPart?: Map<number, number>
+): BranchTransferDocView {
   return {
     id: row.id,
     docNo: row.doc_no,
@@ -88,7 +102,28 @@ export function toTransfer(row: TransferRow, items: TransferItemRow[]): BranchTr
     status: row.status,
     totalQty: row.total_qty,
     totalAmount: Number(row.total_amount),
-    items: items.map(toTransferItem),
+    items: items.map((item) => toTransferItem(item, returnedByPart)),
+  };
+}
+
+export function toTransferDetail(
+  row: TransferDetailRow,
+  items: TransferItemRow[],
+  evidence: EvidenceRow[],
+  returnedByPart?: Map<number, number>
+): BranchTransferDetailView {
+  return {
+    ...toTransfer(row, items, returnedByPart),
+    evidence: evidence.map((file) => ({
+      id: file.id,
+      url: file.file_path,
+      fileName: file.file_name ?? '',
+    })),
+    signatures: {
+      keyerUrl: row.signature_keyer_url,
+      senderUrl: row.signature_sender_url,
+      receiverUrl: row.signature_receiver_url,
+    },
   };
 }
 

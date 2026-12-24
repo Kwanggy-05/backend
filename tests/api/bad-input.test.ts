@@ -85,6 +85,15 @@ const CASES: Record<string, Case> = {
     },
     form: { image: PNG },
   },
+  'PATCH /api/spare-parts/:id': {
+    fields: {
+      code: 'X-EDIT', barcode: '', erpMaterialCode: 'x', name: 'x', unit: 'x', costInput: '1', priceMode: 'excl',
+      vatRate: '7', reorderPoint: '1', supplierName: 'x', storageLocation: 'x', isExternalPurchase: 'false', categoryId: '32',
+      removeImage: 'false',
+    },
+    form: { image: PNG },
+    path: async () => `/api/spare-parts/${(await row('SELECT id FROM spare_parts ORDER BY id LIMIT 1')).id}`,
+  },
   'POST /api/stock/receive-barcode': { fields: { barcode: 'EL-LED-120' } },
   'POST /api/stock/receive-batch': { fields: { barcode: 'EL-LED-120', qty: 1, refDoc: 'x' } },
   'POST /api/stock/transfers': {

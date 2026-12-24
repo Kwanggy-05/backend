@@ -52,6 +52,7 @@ export type BranchTransferItemView = {
   partName: string;
   barcode: string;
   qty: number;
+  returnedQty: number;
   unit: string;
   unitCost: number;
   amount: number;
@@ -73,6 +74,21 @@ export type BranchTransferDocView = {
   totalQty: number;
   totalAmount: number;
   items: BranchTransferItemView[];
+};
+
+export type BranchTransferEvidenceView = {
+  id: string;
+  url: string;
+  fileName: string;
+};
+
+export type BranchTransferDetailView = BranchTransferDocView & {
+  evidence: BranchTransferEvidenceView[];
+  signatures: {
+    keyerUrl: string | null;
+    senderUrl: string | null;
+    receiverUrl: string | null;
+  };
 };
 
 export type StockReportFilters = {

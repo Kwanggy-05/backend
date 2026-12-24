@@ -35,6 +35,7 @@ export const ticketRoutes = new Elysia({ prefix: '/api/tickets', tags: ['ใบ�
           deviceName: formString(form, 'deviceName'),
           urgency: formString(form, 'urgency'),
           zoneId: formString(form, 'zoneId'),
+          zoneName: formString(form, 'zoneName'),
           assetId: formString(form, 'assetId'),
           photos: formFiles(form, 'photos'),
         });

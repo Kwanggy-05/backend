@@ -31,6 +31,7 @@ import {
 } from '../../shared/input';
 import { saveImageFile, validateImageFile } from '../../shared/uploads';
 import { insertNotification } from '../notifications/repository';
+import { resolveEntry } from '../master-data/service';
 import { categoryShort, parseUrgency, urgencyInThai } from './labels';
 import { toPhoto, toRepairLog, toTicket } from './mapper';
 import * as repo from './repository';
@@ -136,6 +137,7 @@ export type NewTicketInput = {
   deviceName: string;
   urgency: string;
   zoneId: string;
+  zoneName: string;
   assetId: string;
   photos: File[];
 };
@@ -150,11 +152,17 @@ export async function createTicket(user: McUser | null, input: NewTicketInput) {
   const zoneId = optionalId(input.zoneId, 'โซนไม่ถูกต้อง');
   const assetId = optionalId(input.assetId, 'อุปกรณ์ไม่ถูกต้อง');
   if (input.photos.length === 0) throw new AppError('กรุณาแนบรูปงานที่แจ้งซ่อมอย่างน้อย 1 รูป');
+  if (input.photos.length > 4) throw new AppError('แนบรูปงานได้สูงสุด 4 รูป');
   input.photos.forEach(validateImageFile);
 
   const ticketNo = await withTransaction(async (client) => {
     const category = await findCategory(client, categoryId);
-    await checkZone(client, zoneId);
+    const zone = await resolveEntry(
+      client,
+      'zone',
+      { id: zoneId, name: input.zoneName },
+      'ไม่พบโซนที่เลือก'
+    );
     const asset = await findAsset(client, assetId);
     const sectionId = await sectionOf(client, reporter);
 
@@ -169,7 +177,7 @@ export async function createTicket(user: McUser | null, input: NewTicketInput) {
       issue,
       deviceName: textOrNull(input.deviceName) ?? asset?.name ?? null,
       location: textOrNull(input.location),
-      zoneId,
+      zoneId: zone?.id ?? null,
       assetId: asset?.id ?? null,
       assetCode: asset?.code ?? null,
       urgency,
@@ -203,7 +211,7 @@ export async function createTicket(user: McUser | null, input: NewTicketInput) {
       categoryId: category.id,
       urgency,
       sectionId,
-      zoneId,
+      zoneId: zone?.id ?? null,
       assetId: asset?.id ?? null,
       attachmentCount: input.photos.length,
     });

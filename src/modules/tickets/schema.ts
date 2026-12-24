@@ -64,9 +64,10 @@ export const createForm = formBody(
     deviceName: 'ชื่ออุปกรณ์',
     urgency: URGENCY,
     zoneId: 'id โซน',
+    zoneName: 'ชื่อโซน (ใช้เมื่อไม่ได้เลือก zoneId หรือพิมพ์โซนใหม่ ระบบจะเพิ่มให้)',
     assetId: 'id เครื่องจักร',
   },
-  { photos: 'รูปงาน อย่างน้อย 1 รูป รูปละไม่เกิน 10 MB' }
+  { photos: 'รูปงาน 1-4 รูป รูปละไม่เกิน 10 MB' }
 );
 
 export const submitForm = formBody(

@@ -36,6 +36,18 @@ export type TransferItemRow = {
   amount: string;
 };
 
+export type TransferDetailRow = TransferRow & {
+  signature_keyer_url: string | null;
+  signature_sender_url: string | null;
+  signature_receiver_url: string | null;
+};
+
+export type EvidenceRow = {
+  id: string;
+  file_path: string;
+  file_name: string | null;
+};
+
 const ITEM_COLUMNS =
   'id, doc_id, part_id, part_code, part_name, barcode, qty, unit, unit_cost, amount';
 
@@ -54,6 +66,27 @@ export async function listRecentTransfers(db: Queryable) {
 export async function listTransferItems(db: Queryable) {
   const res = await db.query<TransferItemRow>(
     `SELECT ${ITEM_COLUMNS} FROM stock_transfer_items ORDER BY id`
+  );
+  return res.rows;
+}
+
+export async function findTransferByDocNo(db: Queryable, docNo: string) {
+  const res = await db.query<TransferDetailRow>(
+    `SELECT id, doc_no, mode::text AS mode, source_branch_name, dest_branch_name,
+            source_address, transfer_at, keyer_name, sender_name, receiver_name,
+            note, status::text AS status, total_qty, total_amount,
+            signature_keyer_url, signature_sender_url, signature_receiver_url
+     FROM stock_transfer_docs
+     WHERE doc_no = $1`,
+    [docNo]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function listEvidenceOf(db: Queryable, docId: string) {
+  const res = await db.query<EvidenceRow>(
+    `SELECT id, file_path, file_name FROM stock_transfer_evidence WHERE doc_id = $1 ORDER BY id`,
+    [docId]
   );
   return res.rows;
 }
@@ -154,6 +187,18 @@ export async function listItemsOf(db: Queryable, docId: string) {
   const res = await db.query<TransferItemRow>(
     `SELECT ${ITEM_COLUMNS} FROM stock_transfer_items WHERE doc_id = $1`,
     [docId]
+  );
+  return res.rows;
+}
+
+/** How much of each part has already come back, for every document at once. */
+export async function listReturnedQuantities(db: Queryable) {
+  const res = await db.query<{ ref_doc_id: string; part_id: string; qty: number }>(
+    `SELECT r.ref_doc_id, ri.part_id, SUM(ri.qty)::int AS qty
+     FROM stock_return_items ri
+     JOIN stock_returns r ON r.id = ri.return_id
+     WHERE ri.part_id IS NOT NULL
+     GROUP BY r.ref_doc_id, ri.part_id`
   );
   return res.rows;
 }

@@ -98,6 +98,16 @@ export async function findPart(db: Queryable, id: string | number) {
   return (await db.query<PartRow>(`${SELECT_PART} WHERE p.id = $1`, [id])).rows[0] ?? null;
 }
 
+export async function lockPartById(db: Queryable, id: number) {
+  const res = await db.query<PartRow>(
+    `${SELECT_PART}
+     WHERE p.id = $1 AND p.is_active
+     FOR UPDATE OF p`,
+    [id]
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function partCategoryExists(db: Queryable, id: number) {
   const res = await db.query(
     `SELECT 1 FROM master_data WHERE id = $1 AND group_code = 'part_category' AND is_active`,
@@ -106,13 +116,19 @@ export async function partCategoryExists(db: Queryable, id: number) {
   return res.rows.length > 0;
 }
 
-/** A part that already uses this code or barcode. */
-export async function findDuplicate(db: Queryable, code: string, barcode: string | null) {
+/** A part that already uses this code or barcode, ignoring one part when editing it. */
+export async function findDuplicate(
+  db: Queryable,
+  code: string,
+  barcode: string | null,
+  excludeId: number | null = null
+) {
   const res = await db.query<{ code: string }>(
     `SELECT code FROM spare_parts
-     WHERE code = $1 OR ($2::text IS NOT NULL AND barcode = $2)
+     WHERE (code = $1 OR ($2::text IS NOT NULL AND barcode = $2))
+       AND ($3::bigint IS NULL OR id <> $3)
      LIMIT 1`,
-    [code, barcode]
+    [code, barcode, excludeId]
   );
   return res.rows[0] ?? null;
 }
@@ -177,6 +193,35 @@ export async function insertPart(db: Queryable, p: NewPart) {
     ]
   );
   return res.rows[0]!.id;
+}
+
+export async function updatePart(db: Queryable, id: number, p: NewPart) {
+  await db.query(
+    `UPDATE spare_parts
+     SET code = $2, barcode = $3, name = $4, unit = $5, cost_per_unit = $6, cost_incl_vat = $7,
+         price_mode = $8, vat_rate = $9, reorder_point = $10, category_id = $11,
+         erp_material_code = $12, supplier_name = $13, storage_location = $14,
+         is_external_purchase = $15, image_url = $16, updated_at = now()
+     WHERE id = $1`,
+    [
+      id,
+      p.code,
+      p.barcode,
+      p.name,
+      p.unit,
+      p.costPerUnit,
+      p.costInclVat,
+      p.priceMode,
+      p.vatRate,
+      p.reorderPoint,
+      p.categoryId,
+      p.erpMaterialCode,
+      p.supplierName,
+      p.storageLocation,
+      p.isExternalPurchase,
+      p.imageUrl,
+    ]
+  );
 }
 
 /**

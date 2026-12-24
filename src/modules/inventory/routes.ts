@@ -4,11 +4,16 @@ import { authPlugin } from '../../shared/auth-guard';
 import { errText, INVALID_INPUT, respond, userMessage } from '../../shared/errors';
 import { formFile, formFiles, formString, readForm } from '../../shared/form-data';
 import { doc } from '../../shared/schema';
-import { createSparePart, getSpareParts, getStockMovements } from './parts.service';
+import { createSparePart, getSpareParts, getStockMovements, updateSparePart } from './parts.service';
 import { receiveStockBatch, receiveStockByBarcode } from './receive.service';
 import { getStockReport } from './report.service';
 import * as schema from './schema';
-import { createStockReturn, createStockTransfer, getBranchIssueInitialData } from './transfer.service';
+import {
+  createStockReturn,
+  createStockTransfer,
+  getBranchIssueInitialData,
+  getStockTransferDetail,
+} from './transfer.service';
 
 const UNAUTHENTICATED = { message: 'Unauthenticated' };
 
@@ -30,6 +35,15 @@ export const inventoryRoutes = new Elysia({ prefix: '/api', tags: ['อะไห
     '/branch-issue',
     async ({ user, status }) => (user ? getBranchIssueInitialData() : status(401, UNAUTHENTICATED)),
     doc('ข้อมูลเริ่มต้นของหน้าจ่ายสาขา')
+  )
+  .get(
+    '/stock/transfers/:docNo',
+    async ({ params, user, status }) => {
+      if (!user) return status(401, UNAUTHENTICATED);
+      const detail = await getStockTransferDetail(params.docNo);
+      return detail ?? status(404, { message: 'ไม่พบเอกสาร' });
+    },
+    doc('รายละเอียดเอกสารจ่ายอะไหล่ พร้อมรูปหลักฐานและลายเซ็น')
   )
   .post(
     '/reports/stock',
@@ -75,6 +89,32 @@ export const inventoryRoutes = new Elysia({ prefix: '/api', tags: ['อะไห
         });
       }),
     { parse: 'none', ...doc('เพิ่มอะไหล่ใหม่', schema.partForm) }
+  )
+
+  .patch(
+    '/spare-parts/:id',
+    ({ params, request, user }) =>
+      respond('แก้ไขข้อมูลอะไหล่ไม่สำเร็จ', async () => {
+        const form = await readForm(request, user);
+        return updateSparePart(user, params.id, {
+          code: formString(form, 'code'),
+          barcode: formString(form, 'barcode'),
+          erpMaterialCode: formString(form, 'erpMaterialCode'),
+          name: formString(form, 'name'),
+          unit: formString(form, 'unit'),
+          costInput: formString(form, 'costInput'),
+          priceMode: formString(form, 'priceMode') === 'incl' ? 'incl' : 'excl',
+          vatRate: formString(form, 'vatRate'),
+          reorderPoint: formString(form, 'reorderPoint'),
+          supplierName: formString(form, 'supplierName'),
+          storageLocation: formString(form, 'storageLocation'),
+          isExternalPurchase: formString(form, 'isExternalPurchase') === 'true',
+          categoryId: formString(form, 'categoryId'),
+          removeImage: formString(form, 'removeImage') === 'true',
+          image: formFile(form, 'image'),
+        });
+      }),
+    { parse: 'none', ...doc('แก้ไขข้อมูลอะไหล่', schema.partUpdateForm) }
   )
 
   .post(

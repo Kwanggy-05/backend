@@ -1,4 +1,6 @@
-export const SESSION_COOKIE = 'mc_session';
+// Each instance can use its own cookie name so two instances on the same host
+// (cookies are shared across ports) don't overwrite each other's session.
+export const SESSION_COOKIE = process.env.SESSION_COOKIE?.trim() || 'mc_session';
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
 export function parseCookie(header: string | null, name: string): string | null {

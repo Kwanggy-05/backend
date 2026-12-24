@@ -109,6 +109,11 @@ describe('create', () => {
     ['not an image', { photos: photo('a.pdf', 'application/pdf') }, 'รองรับเฉพาะไฟล์รูปภาพเท่านั้น'],
     ['svg', { photos: photo('a.svg', 'image/svg+xml') }, 'รองรับเฉพาะรูปภาพ JPG, PNG, WEBP, GIF, HEIC หรือ BMP'],
     ['over 10 MB', { photos: photo('a.png', 'image/png', 10 * 1024 * 1024 + 1) }, 'ไฟล์รูปภาพต้องมีขนาดไม่เกิน 10 MB'],
+    [
+      'more than 4 photos',
+      { photos: Array.from({ length: 5 }, (_, i) => photo(`p${i + 1}.png`)) },
+      'แนบรูปงานได้สูงสุด 4 รูป',
+    ],
   ])('is refused: %s', async (_name, fields, message) => {
     const count = `SELECT count(*)::int AS n FROM tickets`;
     const before = await row(count);

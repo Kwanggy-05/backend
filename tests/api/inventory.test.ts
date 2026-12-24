@@ -98,7 +98,7 @@ describe('add a part', () => {
     ['no name', { name: ' ' }, 'กรุณากรอกชื่ออะไหล่และหน่วยนับ'],
     ['negative price', { costInput: '-1' }, 'ราคาต้นทุนต่อหน่วยไม่ถูกต้อง'],
     ['VAT over 100', { vatRate: '101' }, 'VAT ต้องอยู่ระหว่าง 0 ถึง 100'],
-    ['negative reorder point', { reorderPoint: '-1' }, 'จุดสั่งซื้อไม่ถูกต้อง'],
+    ['negative reorder point', { reorderPoint: '-1' }, 'เกณฑ์แจ้งเตือนสต๊อกต่ำไม่ถูกต้อง'],
     ['negative stock', { stockQty: '-1' }, 'จำนวนคงเหลือไม่ถูกต้อง'],
     ['unknown category', { categoryId: '999999' }, 'ไม่พบหมวดอะไหล่ที่เลือก'],
     ['duplicate code', { code: 'EL-LED-120' }, 'รหัสอะไหล่นี้มีอยู่แล้ว'],
@@ -334,4 +334,107 @@ test('every action leaves the same records behind', async () => {
     returnItems: await rows(`SELECT part_code, part_name, qty, unit, note FROM stock_return_items WHERE return_id > $1 ORDER BY id`, [since.returns]),
   };
   expect(steady(records)).toMatchSnapshot();
+});
+
+test('a saved part can be edited without changing its stock', async () => {
+  const created = (await addPart({
+    code: 'EDIT-1',
+    barcode: 'EDIT-BAR-1',
+    name: 'ชื่อเดิม',
+    unit: 'ตัว',
+    costInput: '10',
+    vatRate: '7',
+    stockQty: '4',
+    reorderPoint: '1',
+    image: photo('old.png'),
+  })).body.item;
+  const fields = {
+    code: 'EDIT-1',
+    barcode: 'EDIT-BAR-2',
+    erpMaterialCode: 'ERP-9',
+    name: 'ชื่อใหม่',
+    unit: 'ชุด',
+    costInput: '107',
+    priceMode: 'incl',
+    vatRate: '7',
+    reorderPoint: '3',
+    supplierName: 'ผู้ขายใหม่',
+    storageLocation: 'คลังพื้นห้องเทคนิค',
+    isExternalPurchase: 'true',
+  };
+  const res = await call(tech, 'PATCH', `/api/spare-parts/${created.id}`, form({ ...fields, image: photo('new.png') }));
+  expect(res.body).toEqual({
+    ok: true,
+    item: expect.objectContaining({
+      id: created.id,
+      code: 'EDIT-1',
+      barcode: 'EDIT-BAR-2',
+      erpMaterialCode: 'ERP-9',
+      name: 'ชื่อใหม่',
+      unit: 'ชุด',
+      costPerUnit: 100,
+      costInclVat: 107,
+      priceMode: 'incl',
+      vatRate: 7,
+      reorderPoint: 3,
+      supplierName: 'ผู้ขายใหม่',
+      isExternalPurchase: true,
+      stockQty: 4,
+      imageUrl: expect.stringMatching(/^\/uploads\/spare-parts\/.+\.png$/),
+    }),
+  });
+  expect(await stockOf(created.id)).toBe(4);
+  expect((await call(tech, 'GET', '/api/spare-parts')).body.find((p: any) => p.id === created.id)).toEqual(res.body.item);
+
+  const removed = await call(tech, 'PATCH', `/api/spare-parts/${created.id}`, form({ ...fields, removeImage: 'true' }));
+  expect(removed.body.item.imageUrl).toBe('');
+  expect(removed.body.item.stockQty).toBe(4);
+
+  const other = await part(0);
+  expect((await call(tech, 'PATCH', `/api/spare-parts/${created.id}`, form({ ...fields, code: other.code }))).body).toEqual(
+    fail('รหัสอะไหล่นี้มีอยู่แล้ว')
+  );
+  expect((await call(tech, 'PATCH', `/api/spare-parts/${created.id}`, form({ ...fields, code: '' }))).body).toEqual(
+    fail('กรุณากรอกรหัสอะไหล่')
+  );
+  expect((await call(tech, 'PATCH', '/api/spare-parts/999999', form(fields))).body).toEqual(fail('ไม่พบอะไหล่ที่ต้องการแก้ไข'));
+  expect((await call(tech, 'PATCH', '/api/spare-parts/abc', form(fields))).body).toEqual(fail('รหัสอะไหล่ไม่ถูกต้อง'));
+
+  const conflict = await call(tech, 'PATCH', `/api/spare-parts/${other.id}`, form({ ...fields, code: other.code }));
+  expect(conflict.body).toEqual(fail('บาร์โค้ดนี้มีอยู่แล้ว'));
+});
+
+test('a document opens with its items, evidence photos and signatures', async () => {
+  const a = await part(5, 20);
+  const created = await transfer([{ partId: a.id, qty: 2 }], {
+    sourceAddress: 'คลัง',
+    evidence: [photo('one.png'), photo('two.png', 'image/jpeg')],
+    signatureKeyer: photo('keyer.png'),
+    signatureSender: photo('sender.png'),
+    signatureReceiver: photo('receiver.png'),
+  });
+  const res = await call(tech, 'GET', `/api/stock/transfers/${created.body.docNo}`);
+  expect(res.status).toBe(200);
+  expect(res.body).toMatchObject({
+    docNo: created.body.docNo,
+    mode: 'branch',
+    sourceAddress: 'คลัง',
+    totalQty: 2,
+    totalAmount: 40,
+    items: [expect.objectContaining({ partCode: a.code, qty: 2, unitCost: 20, amount: 40 })],
+    signatures: {
+      keyerUrl: expect.stringMatching(/^\/uploads\/transfers\/.+\.png$/),
+      senderUrl: expect.stringMatching(/^\/uploads\/transfers\/.+\.png$/),
+      receiverUrl: expect.stringMatching(/^\/uploads\/transfers\/.+\.png$/),
+    },
+  });
+  expect(res.body.evidence.map((e: any) => e.fileName)).toEqual(['one.png', 'two.png']);
+  expect(res.body.evidence.every((e: any) => /^\/uploads\/transfers\//.test(e.url))).toBe(true);
+
+  const plain = await transfer([{ partId: a.id, qty: 1 }]);
+  const plainDetail = (await call(tech, 'GET', `/api/stock/transfers/${plain.body.docNo}`)).body;
+  expect(plainDetail.signatures).toEqual({ keyerUrl: null, senderUrl: null, receiverUrl: null });
+  expect(plainDetail.evidence).toHaveLength(1);
+
+  expect((await call(tech, 'GET', '/api/stock/transfers/BI-NONE')).status).toBe(404);
 });
