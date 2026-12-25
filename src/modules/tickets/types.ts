@@ -9,6 +9,7 @@ export type TicketStatus =
   | 'done'
   | 'need_replace'
   | 'waiting_inspect'
+  | 'pending_cancel'
   | 'closed'
   | 'cancelled';
 
@@ -32,6 +33,31 @@ export type TicketPhoto = {
   type: 'reporter_photo' | 'closing_photo';
   url: string;
   fileName?: string;
+};
+
+export type CancelRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export type TicketCancelRequest = {
+  id: string;
+  status: CancelRequestStatus;
+  reason: string;
+  previousStatus: TicketStatus;
+  requestedById?: string;
+  requestedByName: string;
+  requestedAt: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+};
+
+/** A request as listed on the approval page, with the ticket it is about. */
+export type CancelRequestItem = TicketCancelRequest & {
+  ticketNo: string;
+  ticketIssue: string;
+  ticketStatus: TicketStatus;
+  ticketCategory: string;
+  ticketLocation: string;
+  reporterName: string;
+  technicianName: string;
 };
 
 export type RepairTicket = {
@@ -95,6 +121,7 @@ export type RepairTicket = {
   replacementApprover?: string;
   acceptedAt?: string;
   closedAt?: string;
+  cancelRequests?: TicketCancelRequest[];
 };
 
 export type TicketFormOptions = {

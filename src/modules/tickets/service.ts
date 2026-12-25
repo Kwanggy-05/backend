@@ -1,8 +1,9 @@
 // What can be done with a repair ticket, by whom, and what has to be true first.
 // Every function stops with an AppError when the action is not allowed.
 import type { PoolClient } from 'pg';
-import type { McUser } from '../../types';
+import type { McRole, McUser } from '../../types';
 import type {
+  CancelRequestItem,
   RepairLog,
   RepairTicket,
   TicketExpenseInput,
@@ -33,11 +34,12 @@ import { saveImageFile, validateImageFile } from '../../shared/uploads';
 import { insertNotification } from '../notifications/repository';
 import { resolveEntry } from '../master-data/service';
 import { categoryShort, parseUrgency, urgencyInThai } from './labels';
-import { toPhoto, toRepairLog, toTicket } from './mapper';
+import { toCancelRequest, toCancelRequestItem, toPhoto, toRepairLog, toTicket } from './mapper';
 import * as repo from './repository';
 import {
   assertCanMove,
-  assertOpen,
+  assertNotOnHold,
+  assertWorkable,
   parseStatus,
   repairResultOf,
   statusLabel,
@@ -47,19 +49,22 @@ import {
 // ---------------------------------------------------------------- reading
 
 export async function getTickets(): Promise<RepairTicket[]> {
-  const [tickets, logs, attachments] = await Promise.all([
+  const [tickets, logs, attachments, cancelRequests] = await Promise.all([
     repo.listTickets(pool),
     repo.listRepairLogs(pool),
     repo.listAttachments(pool),
+    repo.listCancelRequestsByTicket(pool),
   ]);
   const logsByTicket = Map.groupBy(logs, (log) => log.ticket_id);
   const photosByTicket = Map.groupBy(attachments, (photo) => photo.ticket_id);
+  const requestsByTicket = Map.groupBy(cancelRequests, (request) => request.ticket_id);
 
   return tickets.map((row) =>
     toTicket(
       row,
       logsByTicket.get(row.id)?.map(toRepairLog),
-      (photosByTicket.get(row.id) ?? []).map(toPhoto)
+      (photosByTicket.get(row.id) ?? []).map(toPhoto),
+      (requestsByTicket.get(row.id) ?? []).map(toCancelRequest)
     )
   );
 }
@@ -97,10 +102,13 @@ function changeTicket<T>(
   });
 }
 
-/** The same, for changes that make no sense once the ticket is closed or cancelled. */
+/**
+ * The same, for changes that make no sense once the ticket is closed or cancelled,
+ * or while it waits for a supervisor to decide on a cancel request.
+ */
 function changeOpenTicket<T>(ticketNo: string, change: Parameters<typeof changeTicket<T>>[1]) {
   return changeTicket(ticketNo, (client, ticket) => {
-    assertOpen(ticket.status);
+    assertWorkable(ticket.status);
     return change(client, ticket);
   });
 }
@@ -392,6 +400,7 @@ export async function updateTicketDetails(
   const assetId = optionalId(input.assetId, 'อุปกรณ์ไม่ถูกต้อง');
 
   await changeTicket(ticketNo, async (client, ticket) => {
+    assertNotOnHold(ticket.status);
     await findCategory(client, categoryId);
     await checkZone(client, zoneId);
     const asset = await findAsset(client, assetId);
@@ -564,6 +573,7 @@ export async function recordIssuedParts(
   ticket: { id: string; status: TicketStatus },
   issued: { cost: number; by: McUser; note: string }
 ): Promise<TicketStatus> {
+  assertNotOnHold(ticket.status);
   await repo.addPartsCost(client, ticket.id, issued.cost);
   if (ticket.status !== 'waiting_parts') return ticket.status;
 
@@ -592,6 +602,9 @@ export async function submitRepairToReporter(user: McUser | null, ticketNo: stri
     const earlier = await repo.countClosingPhotos(client, ticket.id);
     if (earlier.count + photos.length === 0) {
       throw new AppError('กรุณาแนบรูปหลังซ่อมอย่างน้อย 1 รูปก่อนส่งตรวจรับ');
+    }
+    if (earlier.count + photos.length > 4) {
+      throw new AppError('แนบรูปหลังซ่อมได้สูงสุด 4 รูป');
     }
 
     await repo.setWaitingInspection(client, ticket.id, ticket.repairResult ?? repairResult);
@@ -707,8 +720,11 @@ export async function submitReporterInspection(
   });
 }
 
+// ---------------------------------------------------------------- cancelling
+
+/** A supervisor cancels at once; everyone else asks a supervisor first. */
 export async function cancelTicket(user: McUser | null, ticketNo: string, reason: unknown) {
-  const actor = requireRole(user, REPAIR_STAFF);
+  const actor = requireRole(user, ['supervisor']);
   const cleaned = text(reason);
   if (!cleaned) throw new AppError('กรุณาระบุเหตุผลการยกเลิก');
 
@@ -727,4 +743,90 @@ export async function cancelTicket(user: McUser | null, ticketNo: string, reason
     });
   });
   return { status: 'cancelled' as const };
+}
+
+const REQUESTERS: McRole[] = ['technician', 'admin'];
+
+export async function requestTicketCancel(user: McUser | null, ticketNo: string, reason: unknown) {
+  const actor = requireRole(user, REQUESTERS);
+  if (actor.roles.supervisor) {
+    throw new AppError('Supervisor ยกเลิกใบงานได้ทันที ไม่ต้องส่งคำขอ');
+  }
+  const cleaned = text(reason);
+  if (!cleaned) throw new AppError('กรุณาระบุเหตุผลการยกเลิก');
+
+  const request = await changeOpenTicket(ticketNo, async (client, ticket) => {
+    const row = await repo.insertCancelRequest(client, {
+      ticketId: ticket.id,
+      by: actor,
+      reason: cleaned,
+      previousStatus: ticket.status,
+    });
+    await repo.setHoldStatus(client, ticket.id, 'pending_cancel');
+    await repo.insertHistory(client, {
+      ticketId: ticket.id,
+      from: ticket.status,
+      to: 'pending_cancel',
+      by: actor,
+      note: `ขอยกเลิกใบงาน: ${cleaned}`,
+    });
+    await audit(client, actor, 'ticket.cancel_request', 'ticket', ticketNo, {
+      requestId: row.id,
+      from: ticket.status,
+      reason: cleaned,
+    });
+    return toCancelRequest(row);
+  });
+  return { status: 'pending_cancel' as const, request };
+}
+
+export async function getCancelRequests(): Promise<CancelRequestItem[]> {
+  return (await repo.listCancelRequests(pool)).map(toCancelRequestItem);
+}
+
+/** Supervisor decides on a waiting request: the ticket is cancelled, or goes back to work. */
+export async function reviewCancelRequest(
+  user: McUser | null,
+  requestId: unknown,
+  decision: 'approved' | 'rejected'
+) {
+  const actor = requireRole(user, ['supervisor']);
+  const id = requiredId(requestId, 'ไม่พบคำขอยกเลิกใบงาน');
+
+  return withTransaction(async (client) => {
+    const ticketNo = await repo.findCancelRequestTicketNo(client, id);
+    if (!ticketNo) throw new AppError('ไม่พบคำขอยกเลิกใบงาน');
+    // The ticket first, as every other change does, so two changes never wait on each other.
+    const ticket = await repo.lockTicket(client, ticketNo);
+    const request = await repo.lockCancelRequest(client, id);
+    if (!ticket || !request) throw new AppError('ไม่พบคำขอยกเลิกใบงาน');
+    if (request.status !== 'pending') throw new AppError('คำขอนี้ได้รับการพิจารณาแล้ว');
+    if (ticket.status !== 'pending_cancel') {
+      throw new AppError('ใบงานนี้ไม่ได้อยู่ในสถานะรออนุมัติยกเลิก');
+    }
+
+    const approved = decision === 'approved';
+    const next: TicketStatus = approved ? 'cancelled' : request.previous_status;
+    const reviewed = await repo.setCancelRequestReviewed(client, request.id, decision, actor);
+    if (approved) await repo.setCancelled(client, ticket.id);
+    else await repo.setHoldStatus(client, ticket.id, next);
+    await repo.insertHistory(client, {
+      ticketId: ticket.id,
+      from: 'pending_cancel',
+      to: next,
+      by: actor,
+      note: approved
+        ? `อนุมัติคำขอยกเลิก: ${request.reason}`
+        : `ไม่อนุมัติคำขอยกเลิก กลับเป็น "${statusLabel(next)}"`,
+    });
+    await audit(
+      client,
+      actor,
+      approved ? 'ticket.cancel_approve' : 'ticket.cancel_reject',
+      'ticket',
+      ticketNo,
+      { requestId: request.id, requestedBy: request.requested_by_name, to: next }
+    );
+    return { ticketNo, status: next, request: toCancelRequest(reviewed) };
+  });
 }

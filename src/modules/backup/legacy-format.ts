@@ -13,6 +13,7 @@ const STATUS_MAP: Record<string, string> = {
   done: 'รับงาน',
   need_replace: 'รออะไหล่',
   waiting_inspect: 'รับงาน',
+  pending_cancel: 'รับงาน',
   closed: 'ปิดงาน',
   cancelled: 'ยกเลิกงาน',
 };

@@ -1,5 +1,17 @@
-import type { RepairLog, RepairTicket, TicketPhoto } from './types';
-import type { AttachmentRow, RepairLogRow, TicketRow } from './repository';
+import type {
+  CancelRequestItem,
+  RepairLog,
+  RepairTicket,
+  TicketCancelRequest,
+  TicketPhoto,
+} from './types';
+import type {
+  AttachmentRow,
+  CancelRequestListRow,
+  CancelRequestRow,
+  RepairLogRow,
+  TicketRow,
+} from './repository';
 
 import {
   formatBuddhistFull,
@@ -26,10 +38,38 @@ export function toPhoto(row: AttachmentRow): TicketPhoto {
   };
 }
 
+export function toCancelRequest(row: CancelRequestRow): TicketCancelRequest {
+  return {
+    id: row.id,
+    status: row.status,
+    reason: row.reason,
+    previousStatus: row.previous_status,
+    requestedById: row.requested_by ?? undefined,
+    requestedByName: row.requested_by_name,
+    requestedAt: formatBuddhistFull(row.requested_at) ?? '',
+    reviewedByName: row.reviewed_by_name ?? undefined,
+    reviewedAt: row.reviewed_at ? (formatBuddhistFull(row.reviewed_at) ?? undefined) : undefined,
+  };
+}
+
+export function toCancelRequestItem(row: CancelRequestListRow): CancelRequestItem {
+  return {
+    ...toCancelRequest(row),
+    ticketNo: row.ticket_no,
+    ticketIssue: row.ticket_issue,
+    ticketStatus: row.ticket_status,
+    ticketCategory: row.ticket_category ?? '-',
+    ticketLocation: row.ticket_location ?? '',
+    reporterName: row.reporter_name,
+    technicianName: row.technician_name ?? '-',
+  };
+}
+
 export function toTicket(
   row: TicketRow,
   logs: RepairLog[] | undefined,
-  photos: TicketPhoto[]
+  photos: TicketPhoto[],
+  cancelRequests: TicketCancelRequest[] = []
 ): RepairTicket {
   return {
     id: row.ticket_no,
@@ -96,5 +136,6 @@ export function toTicket(
     replacementApprover: row.replacement_approver ?? undefined,
     acceptedAt: row.accepted_at ? (formatBuddhistFull(row.accepted_at) ?? undefined) : undefined,
     closedAt: row.closed_at ? (formatBuddhistFull(row.closed_at) ?? undefined) : undefined,
+    cancelRequests,
   };
 }

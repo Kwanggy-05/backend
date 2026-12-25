@@ -262,7 +262,7 @@ exports[`every action leaves the same trail: audit log, history and notification
     },
     {
       "action": "ticket.cancel",
-      "actor_name": "K-TECH",
+      "actor_name": "K-SUP",
       "detail": {
         "from": "accepted",
         "reason": "ซ้ำ",
@@ -339,7 +339,7 @@ exports[`every action leaves the same trail: audit log, history and notification
       "to_status": "accepted",
     },
     {
-      "changed_by_name": "K-TECH",
+      "changed_by_name": "K-SUP",
       "from_status": "accepted",
       "note": "ซ้ำ",
       "to_status": "cancelled",
@@ -414,6 +414,7 @@ exports[`every action leaves the same trail: audit log, history and notification
     "acceptedAt": "TIME",
     "assetCode": "CRN-A01",
     "assetId": "1",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานไฟฟ้า",
     "categoryId": "4",

@@ -12,6 +12,7 @@ const STATUS_LABELS: Record<TicketStatus, string> = {
   done: 'ซ่อมเสร็จ',
   need_replace: 'ต้องเปลี่ยนใหม่',
   waiting_inspect: 'รอตรวจรับ',
+  pending_cancel: 'รออนุมัติยกเลิก',
   closed: 'ปิดงาน',
   cancelled: 'ยกเลิกงาน',
 };
@@ -27,6 +28,7 @@ const NEXT_STATUSES: Record<TicketStatus, TicketStatus[]> = {
   done: ['repairing', 'need_replace'],
   need_replace: ['repairing', 'done'],
   waiting_inspect: ['repairing'],
+  pending_cancel: [],
   closed: [],
   cancelled: [],
 };
@@ -48,6 +50,19 @@ export function assertCanMove(from: TicketStatus, to: TicketStatus) {
 
 export function assertOpen(status: TicketStatus) {
   if (status === 'closed' || status === 'cancelled') throw new AppError('ใบงานนี้ปิดหรือยกเลิกแล้ว');
+}
+
+/** While a cancel request waits for a supervisor, the ticket is on hold. */
+export function assertNotOnHold(status: TicketStatus) {
+  if (status === 'pending_cancel') {
+    throw new AppError('ใบงานนี้อยู่ระหว่างรออนุมัติยกเลิก ไม่สามารถดำเนินการได้');
+  }
+}
+
+/** Open and not on hold: work on the ticket may go on. */
+export function assertWorkable(status: TicketStatus) {
+  assertOpen(status);
+  assertNotOnHold(status);
 }
 
 /** Taking a waiting ticket accepts it; work already under way keeps its status. */

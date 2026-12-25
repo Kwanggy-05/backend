@@ -79,7 +79,15 @@ export const ticketRoutes = new Elysia({ prefix: '/api/tickets', tags: ['ใบ�
       respond('ยกเลิกใบงานไม่สำเร็จ', () =>
         tickets.cancelTicket(user, params.ticketNo, body?.reason)
       ),
-    { body: schema.cancelBody, ...doc('ยกเลิกใบงาน') }
+    { body: schema.cancelBody, ...doc('Supervisor ยกเลิกใบงานทันที') }
+  )
+  .post(
+    '/:ticketNo/cancel-request',
+    ({ body, params, user }) =>
+      respond('ส่งคำขอยกเลิกใบงานไม่สำเร็จ', () =>
+        tickets.requestTicketCancel(user, params.ticketNo, body?.reason)
+      ),
+    { body: schema.cancelBody, ...doc('ส่งคำขอยกเลิกใบงานให้ Supervisor อนุมัติ') }
   )
 
   .put(

@@ -19,6 +19,7 @@ import { notificationRoutes } from './modules/notifications/routes';
 import { pmPlanRoutes } from './modules/pm-plans/routes';
 import { reportRoutes } from './modules/reports/routes';
 import { ticketRoutes } from './modules/tickets/routes';
+import { cancelRequestRoutes } from './modules/tickets/cancel-requests.routes';
 import { intelligenceRoutes } from './routes/intelligence';
 
 const API_NOTES = `
@@ -59,6 +60,7 @@ export const app = new Elysia()
   .use(authRoutes)
   .use(backupRoutes)
   .use(ticketRoutes)
+  .use(cancelRequestRoutes)
   .use(memberRoutes)
   .use(materialRoutes)
   .use(inventoryRoutes)

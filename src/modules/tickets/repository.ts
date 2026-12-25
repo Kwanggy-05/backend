@@ -610,3 +610,112 @@ export async function addPartsCost(db: Queryable, ticketId: string, cost: number
 export async function resumeRepair(db: Queryable, ticketId: string) {
   await db.query(`UPDATE tickets SET status = 'repairing' WHERE id = $1`, [ticketId]);
 }
+
+// ---------------------------------------------------------------- cancel requests
+
+export type CancelRequestRow = {
+  id: string;
+  ticket_id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reason: string;
+  previous_status: TicketStatus;
+  requested_by: string | null;
+  requested_by_name: string;
+  requested_at: Date;
+  reviewed_by_name: string | null;
+  reviewed_at: Date | null;
+};
+
+export type CancelRequestListRow = CancelRequestRow & {
+  ticket_no: string;
+  ticket_issue: string;
+  ticket_status: TicketStatus;
+  ticket_category: string | null;
+  ticket_location: string | null;
+  reporter_name: string;
+  technician_name: string | null;
+};
+
+const CANCEL_REQUEST_COLUMNS = `r.id, r.ticket_id, r.status, r.reason,
+  r.previous_status::text AS previous_status, r.requested_by, r.requested_by_name,
+  r.requested_at, r.reviewed_by_name, r.reviewed_at`;
+
+export async function listCancelRequestsByTicket(db: Queryable) {
+  const res = await db.query<CancelRequestRow>(
+    `SELECT ${CANCEL_REQUEST_COLUMNS}
+     FROM ticket_cancel_requests r
+     ORDER BY r.requested_at ASC, r.id ASC`
+  );
+  return res.rows;
+}
+
+/** Every request, waiting ones first, then the newest. */
+export async function listCancelRequests(db: Queryable) {
+  const res = await db.query<CancelRequestListRow>(
+    `SELECT ${CANCEL_REQUEST_COLUMNS},
+            t.ticket_no, t.issue AS ticket_issue, t.status::text AS ticket_status,
+            c.name AS ticket_category, t.location AS ticket_location,
+            t.reporter_name, t.technician_name
+     FROM ticket_cancel_requests r
+     JOIN tickets t ON t.id = r.ticket_id
+     LEFT JOIN master_data c ON c.id = t.category_id
+     ORDER BY (r.status = 'pending') DESC, r.requested_at DESC, r.id DESC`
+  );
+  return res.rows;
+}
+
+export async function insertCancelRequest(
+  db: Queryable,
+  entry: { ticketId: string; by: McUser; reason: string; previousStatus: TicketStatus }
+) {
+  const res = await db.query<CancelRequestRow>(
+    `INSERT INTO ticket_cancel_requests AS r
+       (ticket_id, requested_by, requested_by_name, reason, status, previous_status)
+     VALUES ($1, $2, $3, $4, 'pending', $5::ticket_status)
+     RETURNING ${CANCEL_REQUEST_COLUMNS}`,
+    [entry.ticketId, entry.by.id, entry.by.fullName, entry.reason, entry.previousStatus]
+  );
+  return res.rows[0]!;
+}
+
+/** The ticket a request is about, so the ticket can be locked before the request. */
+export async function findCancelRequestTicketNo(db: Queryable, requestId: number) {
+  const res = await db.query<{ ticket_no: string }>(
+    `SELECT t.ticket_no FROM ticket_cancel_requests r JOIN tickets t ON t.id = r.ticket_id
+     WHERE r.id = $1`,
+    [requestId]
+  );
+  return res.rows[0]?.ticket_no ?? null;
+}
+
+export async function lockCancelRequest(db: Queryable, requestId: number) {
+  const res = await db.query<CancelRequestRow>(
+    `SELECT ${CANCEL_REQUEST_COLUMNS} FROM ticket_cancel_requests r WHERE r.id = $1 FOR UPDATE`,
+    [requestId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function setCancelRequestReviewed(
+  db: Queryable,
+  requestId: string,
+  status: 'approved' | 'rejected',
+  by: McUser
+) {
+  const res = await db.query<CancelRequestRow>(
+    `UPDATE ticket_cancel_requests AS r
+     SET status = $2, reviewed_by = $3, reviewed_by_name = $4, reviewed_at = now()
+     WHERE r.id = $1
+     RETURNING ${CANCEL_REQUEST_COLUMNS}`,
+    [requestId, status, by.id, by.fullName]
+  );
+  return res.rows[0]!;
+}
+
+/** Puts a ticket on hold, or back to where it was. Nothing else about it changes. */
+export async function setHoldStatus(db: Queryable, ticketId: string, status: TicketStatus) {
+  await db.query(
+    `UPDATE tickets SET status = $2::ticket_status, updated_at = now() WHERE id = $1`,
+    [ticketId, status]
+  );
+}

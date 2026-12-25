@@ -35,6 +35,9 @@ export async function createMaterialRequest(
     if (ticket.status === 'closed' || ticket.status === 'cancelled') {
       throw new AppError('ไม่สามารถขอเบิกอะไหล่ให้ใบงานที่ปิดหรือยกเลิกแล้วได้');
     }
+    if (ticket.status === 'pending_cancel') {
+      throw new AppError('ใบงานนี้อยู่ระหว่างรออนุมัติยกเลิก ไม่สามารถขอเบิกอะไหล่ได้');
+    }
     const part = await findPart(client, partId);
     if (!part) throw new AppError('ไม่พบอะไหล่ที่เลือก');
 

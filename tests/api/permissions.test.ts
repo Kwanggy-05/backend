@@ -50,7 +50,10 @@ const ACTIONS: Record<string, string[]> = {
   'PATCH /api/tickets/:ticketNo/details': [T, A],
   'POST /api/tickets/:ticketNo/accept': [T, S, A],
   'POST /api/tickets/:ticketNo/assign': [S, A],
-  'POST /api/tickets/:ticketNo/cancel': [T, S, A],
+  'POST /api/tickets/:ticketNo/cancel': [S],
+  'POST /api/tickets/:ticketNo/cancel-request': [T, A],
+  'POST /api/cancel-requests/:id/approve': [S],
+  'POST /api/cancel-requests/:id/reject': [S],
   'PUT /api/tickets/:ticketNo/expenses': [T, S, A],
   'POST /api/tickets/:ticketNo/repair-logs': [T, S, A],
   'PUT /api/tickets/:ticketNo/repair-team': [T, S, A],
@@ -93,6 +96,7 @@ const SPECIAL = [
   'GET /api/tickets/form-options',
   'GET /api/notifications',
   'GET /api/maintenance-control/backup/export',
+  'GET /api/cancel-requests',
 ];
 
 const MULTIPART = new Set([
@@ -149,6 +153,13 @@ test('form options and notifications are empty without a session', async () => {
     technicians: [],
   });
   expect((await call(null, 'GET', '/api/notifications')).body).toEqual([]);
+});
+
+test('only supervisor and admin can list cancel requests', async () => {
+  const path = '/api/cancel-requests';
+  expect((await call(null, 'GET', path)).status).toBe(401);
+  for (const role of [R, T]) expect((await call(users[role]!, 'GET', path)).status).toBe(403);
+  for (const role of [S, A]) expect((await call(users[role]!, 'GET', path)).status).toBe(200);
 });
 
 test('only an admin can download a backup', async () => {

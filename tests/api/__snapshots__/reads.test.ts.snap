@@ -4,6 +4,7 @@ exports[`/api/tickets 1`] = `
 [
   {
     "acceptedAt": "17/12/2569 15:58:48",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานซ่อมบำรุง",
     "categoryId": "43",
@@ -68,6 +69,7 @@ exports[`/api/tickets 1`] = `
     "vendorCost": 0,
   },
   {
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานซ่อมบำรุง",
     "categoryId": "43",
@@ -109,6 +111,7 @@ exports[`/api/tickets 1`] = `
   },
   {
     "acceptedAt": "17/12/2569 14:55:07",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานซ่อมบำรุง",
     "categoryId": "43",
@@ -152,6 +155,7 @@ exports[`/api/tickets 1`] = `
   },
   {
     "acceptedAt": "17/12/2569 14:50:58",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานซ่อมบำรุง",
     "categoryId": "43",
@@ -212,6 +216,7 @@ exports[`/api/tickets 1`] = `
     "workingWith": "สมชาย ลิ้มเจริญ",
   },
   {
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานไฟฟ้า",
     "categoryId": "4",
@@ -253,6 +258,7 @@ exports[`/api/tickets 1`] = `
   },
   {
     "acceptedAt": "17/12/2569 11:27:57",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานไอที",
     "categoryId": "5",
@@ -296,6 +302,7 @@ exports[`/api/tickets 1`] = `
   },
   {
     "acceptedAt": "15/12/2569 08:15:00",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานสาธารณูปโภค",
     "categoryId": "30",
@@ -331,6 +338,7 @@ exports[`/api/tickets 1`] = `
     "vendorCost": 0,
   },
   {
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานไอที",
     "categoryId": "5",
@@ -365,6 +373,7 @@ exports[`/api/tickets 1`] = `
     "acceptedAt": "13/12/2569 15:30:00",
     "assetCode": "CVY-C04",
     "assetId": "3",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งาน PM ASRS",
     "categoryId": "31",
@@ -401,6 +410,7 @@ exports[`/api/tickets 1`] = `
   },
   {
     "acceptedAt": "12/12/2569 09:15:00",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานไอที",
     "categoryId": "5",
@@ -437,6 +447,7 @@ exports[`/api/tickets 1`] = `
   },
   {
     "acceptedAt": "11/12/2569 12:00:00",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานซ่อมบำรุงทั่วไป",
     "categoryId": "28",
@@ -475,6 +486,7 @@ exports[`/api/tickets 1`] = `
     "acceptedAt": "10/12/2569 09:30:00",
     "assetCode": "LFT-B02",
     "assetId": "4",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานซ่อม ASRS",
     "categoryId": "29",
@@ -509,6 +521,7 @@ exports[`/api/tickets 1`] = `
   },
   {
     "acceptedAt": "07/12/2569 15:00:00",
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานไฟฟ้า",
     "categoryId": "4",
@@ -542,6 +555,7 @@ exports[`/api/tickets 1`] = `
     "vendorCost": 0,
   },
   {
+    "cancelRequests": [],
     "carriedOver": false,
     "category": "งานไอที",
     "categoryId": "5",
@@ -573,6 +587,7 @@ exports[`/api/tickets 1`] = `
     "vendorCost": 0,
   },
   {
+    "cancelRequests": [],
     "carriedOver": true,
     "category": "งานสาธารณูปโภค",
     "categoryId": "30",
@@ -607,6 +622,7 @@ exports[`/api/tickets 1`] = `
     "acceptedAt": "02/11/2569 11:00:00",
     "assetCode": "CVY-C04",
     "assetId": "3",
+    "cancelRequests": [],
     "carriedOver": true,
     "category": "งานซ่อม ASRS",
     "categoryId": "29",
@@ -643,6 +659,7 @@ exports[`/api/tickets 1`] = `
     "acceptedAt": "12/10/2569 15:10:00",
     "assetCode": "DCK-D12",
     "assetId": "5",
+    "cancelRequests": [],
     "carriedOver": true,
     "category": "งานซ่อมบำรุงทั่วไป",
     "categoryId": "28",
@@ -677,6 +694,7 @@ exports[`/api/tickets 1`] = `
   },
   {
     "acceptedAt": "05/10/2569 09:05:00",
+    "cancelRequests": [],
     "carriedOver": true,
     "category": "งานไฟฟ้า",
     "categoryId": "4",
