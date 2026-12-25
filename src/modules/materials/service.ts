@@ -65,20 +65,32 @@ function assertUndecided(status: RequestStatus, issuedMessage: string) {
   if (status === 'rejected') throw new AppError('รายการนี้ถูกปฏิเสธแล้ว');
 }
 
-/** Takes the parts out of stock, books their cost on the ticket and closes the request. */
-async function issue(
-  user: McUser | null,
-  requestNo: string,
-  expected: RequestStatus,
-  auditAction: string
-) {
+/** Approves a pending request. Nothing leaves stock until it is issued. */
+export async function approveMaterialRequest(user: McUser | null, requestNo: string) {
+  const actor = requireRole(user, ['supervisor', 'admin']);
+
+  return withTransaction(async (client) => {
+    const request = await repo.lockRequestStatus(client, requestNo);
+    if (!request) throw new AppError('ไม่พบรายการขอเบิก');
+    assertUndecided(request.status, 'รายการนี้เบิก ERP แล้ว');
+    if (request.status === 'approved') throw new AppError('รายการนี้อนุมัติแล้ว');
+    await repo.setApproved(client, request.id, actor.id);
+    await audit(client, actor, 'material_request.approve', 'material_request', requestNo, {
+      status: 'approved',
+    });
+    return { requestNo, status: STATUS_IN_THAI.approved };
+  });
+}
+
+/** Takes the parts of an approved request out of stock, books their cost on the ticket and closes it. */
+export async function issueMaterialRequest(user: McUser | null, requestNo: string) {
   const actor = requireRole(user, ['supervisor', 'admin']);
 
   return withTransaction(async (client) => {
     const request = await repo.lockRequest(client, requestNo);
     if (!request) throw new AppError('ไม่พบรายการขอเบิก');
     assertUndecided(request.status, 'รายการนี้เบิก ERP แล้ว');
-    if (request.status !== expected) throw new AppError('สถานะรายการไม่สามารถดำเนินการได้');
+    if (request.status !== 'approved') throw new AppError('กรุณาอนุมัติรายการก่อนเบิก ERP');
     if (request.stock_qty < request.qty) {
       throw new AppError(
         `สต๊อกอะไหล่ไม่เพียงพอ (คงเหลือ ${request.stock_qty} ${request.part_name})`
@@ -102,7 +114,7 @@ async function issue(
       { id: request.ticket_id, status: request.ticket_status },
       { cost: partsCostAdded, by: actor, note: `เบิกอะไหล่ ${requestNo} แล้ว กลับเข้าสู่การซ่อม` }
     );
-    await audit(client, actor, auditAction, 'material_request', requestNo, {
+    await audit(client, actor, 'material_request.issue', 'material_request', requestNo, {
       status: 'erp_issued',
       erpDocNo,
       qty: request.qty,
@@ -122,14 +134,6 @@ async function issue(
   });
 }
 
-/** Approving issues the parts straight away. */
-export const approveMaterialRequest = (user: McUser | null, requestNo: string) =>
-  issue(user, requestNo, 'pending', 'material_request.approve');
-
-/** For requests that were approved earlier without being issued. */
-export const issueMaterialRequest = (user: McUser | null, requestNo: string) =>
-  issue(user, requestNo, 'approved', 'material_request.issue');
-
 export async function rejectMaterialRequest(user: McUser | null, requestNo: string, reason: unknown) {
   const actor = requireRole(user, ['supervisor', 'admin']);
 
@@ -137,6 +141,7 @@ export async function rejectMaterialRequest(user: McUser | null, requestNo: stri
     const request = await repo.lockRequestStatus(client, requestNo);
     if (!request) throw new AppError('ไม่พบรายการขอเบิก');
     assertUndecided(request.status, 'ไม่สามารถปฏิเสธรายการที่เบิก ERP แล้ว');
+    if (request.status === 'approved') throw new AppError('ไม่สามารถปฏิเสธรายการที่อนุมัติแล้ว');
     await repo.setRejected(client, request.id);
     await audit(client, actor, 'material_request.reject', 'material_request', requestNo, {
       reason: textOrNull(reason),

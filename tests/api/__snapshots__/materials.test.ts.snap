@@ -7,7 +7,7 @@ exports[`every action leaves the same records behind 1`] = `
       "action": "material_request.create",
       "actor_name": "M-REPORTER",
       "detail": {
-        "partCode": "M-9",
+        "partCode": "M-10",
         "qty": 2,
         "ticketNo": "MT-DATE-TICKET",
       },
@@ -18,7 +18,7 @@ exports[`every action leaves the same records behind 1`] = `
       "action": "material_request.create",
       "actor_name": "M-REPORTER",
       "detail": {
-        "partCode": "M-9",
+        "partCode": "M-10",
         "qty": 1,
         "ticketNo": "MT-DATE-TICKET",
       },
@@ -29,7 +29,7 @@ exports[`every action leaves the same records behind 1`] = `
       "action": "material_request.create",
       "actor_name": "M-REPORTER",
       "detail": {
-        "partCode": "M-9",
+        "partCode": "M-10",
         "qty": 1,
         "ticketNo": "MT-DATE-TICKET",
       },
@@ -38,6 +38,15 @@ exports[`every action leaves the same records behind 1`] = `
     },
     {
       "action": "material_request.approve",
+      "actor_name": "M-SUP",
+      "detail": {
+        "status": "approved",
+      },
+      "entity_id": "MR-DATE-R1",
+      "entity_type": "material_request",
+    },
+    {
+      "action": "material_request.issue",
       "actor_name": "M-SUP",
       "detail": {
         "erpDocNo": "ERP-NEW",
@@ -125,7 +134,7 @@ exports[`every action leaves the same records behind 1`] = `
       "has_approver": true,
       "has_time": true,
       "note": "ก",
-      "part_code": "M-9",
+      "part_code": "M-10",
       "part_name": "ฟิวส์",
       "qty": 2,
       "requester_name": "M-REPORTER",
@@ -137,7 +146,7 @@ exports[`every action leaves the same records behind 1`] = `
       "has_approver": false,
       "has_time": false,
       "note": null,
-      "part_code": "M-9",
+      "part_code": "M-10",
       "part_name": "ฟิวส์",
       "qty": 1,
       "requester_name": "M-REPORTER",
@@ -149,7 +158,7 @@ exports[`every action leaves the same records behind 1`] = `
       "has_approver": true,
       "has_time": true,
       "note": null,
-      "part_code": "M-9",
+      "part_code": "M-10",
       "part_name": "ฟิวส์",
       "qty": 1,
       "requester_name": "M-REPORTER",

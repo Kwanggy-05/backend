@@ -105,6 +105,15 @@ export async function lockRequestStatus(db: Queryable, requestNo: string) {
   return res.rows[0] ?? null;
 }
 
+export async function setApproved(db: Queryable, id: string, approverId: number) {
+  await db.query(
+    `UPDATE material_requests
+     SET status = 'approved', approved_by = $2, approved_at = now(), updated_at = now()
+     WHERE id = $1`,
+    [id, approverId]
+  );
+}
+
 /** An earlier approval keeps its approver and time. */
 export async function setIssued(db: Queryable, id: string, erpDocNo: string, approverId: number) {
   await db.query(

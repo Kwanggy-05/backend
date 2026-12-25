@@ -31,7 +31,7 @@ const decide = (requestNo: string, action: string, body?: unknown) =>
 const stockOf = async (id: string) => (await row(`SELECT stock_qty FROM spare_parts WHERE id = $1`, [id])).stock_qty;
 const ticket = (no: string) => row(`SELECT status::text AS status, parts_cost::float AS cost FROM tickets WHERE ticket_no = $1`, [no]);
 
-test('request, then approve: stock goes down, the cost lands on the ticket and repair resumes', async () => {
+test('request, approve, then issue: stock goes down only on issue, the cost lands on the ticket and repair resumes', async () => {
   const ticketNo = await ticketIn('waiting_parts');
   const partId = await part(10);
   const asked = await ask({ ticketNo, partId, qty: 4, note: ' ด่วน ' });
@@ -57,7 +57,12 @@ test('request, then approve: stock goes down, the cost lands on the ticket and r
   const requestNo = asked.body.item.id;
   expect((await call(reporter, 'GET', '/api/material-requests')).body.at(-1)).toEqual(asked.body.item);
 
-  const approved = await decide(requestNo, 'approve');
+  expect((await decide(requestNo, 'approve')).body).toEqual({ ok: true, requestNo, status: 'อนุมัติแล้ว' });
+  expect(await stockOf(partId)).toBe(10);
+  expect(await ticket(ticketNo)).toEqual({ status: 'waiting_parts', cost: 0 });
+  expect((await decide(requestNo, 'approve')).body).toEqual(fail('รายการนี้อนุมัติแล้ว'));
+
+  const approved = await decide(requestNo, 'issue');
   expect(approved.body).toEqual({
     ok: true,
     requestNo,
@@ -79,6 +84,7 @@ test('request, then approve: stock goes down, the cost lands on the ticket and r
   ).toEqual({ to: 'repairing', note: `เบิกอะไหล่ ${requestNo} แล้ว กลับเข้าสู่การซ่อม` });
 
   expect((await decide(requestNo, 'approve')).body).toEqual(fail('รายการนี้เบิก ERP แล้ว'));
+  expect((await decide(requestNo, 'issue')).body).toEqual(fail('รายการนี้เบิก ERP แล้ว'));
   expect((await decide(requestNo, 'reject')).body).toEqual(fail('ไม่สามารถปฏิเสธรายการที่เบิก ERP แล้ว'));
   expect(await stockOf(partId)).toBe(6);
 });
@@ -86,41 +92,45 @@ test('request, then approve: stock goes down, the cost lands on the ticket and r
 test('a ticket that is not waiting for parts keeps its status', async () => {
   const ticketNo = await ticketIn('accepted');
   const requestNo = (await ask({ ticketNo, partId: await part(1), qty: 1 })).body.item.id;
-  expect((await decide(requestNo, 'approve')).body).toMatchObject({ ok: true, ticketStatus: 'accepted' });
+  await decide(requestNo, 'approve');
+  expect((await decide(requestNo, 'issue')).body).toMatchObject({ ok: true, ticketStatus: 'accepted' });
 });
 
 test('issue works only for requests that are already approved', async () => {
   const requestNo = (await ask({ ticketNo: await ticketIn('repairing'), partId: await part(1), qty: 1 })).body.item.id;
-  expect((await decide(requestNo, 'issue')).body).toEqual(fail('สถานะรายการไม่สามารถดำเนินการได้'));
-  await rows(`UPDATE material_requests SET status = 'approved' WHERE request_no = $1`, [requestNo]);
+  expect((await decide(requestNo, 'issue')).body).toEqual(fail('กรุณาอนุมัติรายการก่อนเบิก ERP'));
+  await decide(requestNo, 'approve');
   expect((await decide(requestNo, 'issue')).body).toMatchObject({ ok: true, status: 'เบิก ERP แล้ว' });
 });
 
-test('approving more than the stock changes nothing', async () => {
+test('issuing more than the stock changes nothing', async () => {
   const ticketNo = await ticketIn('waiting_parts');
   const partId = await part(2);
   const requestNo = (await ask({ ticketNo, partId, qty: 3 })).body.item.id;
-  expect((await decide(requestNo, 'approve')).body).toEqual(fail('สต๊อกอะไหล่ไม่เพียงพอ (คงเหลือ 2 ฟิวส์)'));
+  expect((await decide(requestNo, 'approve')).body.ok).toBe(true);
+  expect((await decide(requestNo, 'issue')).body).toEqual(fail('สต๊อกอะไหล่ไม่เพียงพอ (คงเหลือ 2 ฟิวส์)'));
   expect(await stockOf(partId)).toBe(2);
   expect(await ticket(ticketNo)).toEqual({ status: 'waiting_parts', cost: 0 });
 });
 
-test('approving is undone when a later step fails', async () => {
+test('issuing is undone when a later step fails', async () => {
   const ticketNo = await ticketIn('waiting_parts');
   const partId = await part(5);
   const requestNo = (await ask({ ticketNo, partId, qty: 1 })).body.item.id;
+  await decide(requestNo, 'approve');
   await whileInsertsFail('ticket_status_history', async () => {
-    expect((await decide(requestNo, 'approve')).body.ok).toBe(false);
+    expect((await decide(requestNo, 'issue')).body.ok).toBe(false);
   });
   expect(await stockOf(partId)).toBe(5);
   expect(await ticket(ticketNo)).toEqual({ status: 'waiting_parts', cost: 0 });
-  expect((await decide(requestNo, 'approve')).body.ok).toBe(true);
+  expect((await decide(requestNo, 'issue')).body.ok).toBe(true);
 });
 
-test('approving twice at the same moment takes the stock once', async () => {
+test('issuing twice at the same moment takes the stock once', async () => {
   const partId = await part(5);
   const requestNo = (await ask({ ticketNo: await ticketIn('repairing'), partId, qty: 2 })).body.item.id;
-  const results = await Promise.all([decide(requestNo, 'approve'), decide(requestNo, 'approve')]);
+  await decide(requestNo, 'approve');
+  const results = await Promise.all([decide(requestNo, 'issue'), decide(requestNo, 'issue')]);
   expect(results.map((r) => r.body.ok).sort()).toEqual([false, true]);
   expect(await stockOf(partId)).toBe(3);
 });
@@ -133,6 +143,15 @@ test('reject', async () => {
   expect((await decide(requestNo, 'approve')).body).toEqual(fail('รายการนี้ถูกปฏิเสธแล้ว'));
   expect((await decide(requestNo, 'reject')).body).toEqual(fail('รายการนี้ถูกปฏิเสธแล้ว'));
   expect((await decide('MR-NONE', 'reject')).body).toEqual(fail('ไม่พบรายการขอเบิก'));
+});
+
+test('an approved request can no longer be rejected', async () => {
+  const partId = await part(5);
+  const requestNo = (await ask({ ticketNo: await ticketIn('repairing'), partId, qty: 2 })).body.item.id;
+  await decide(requestNo, 'approve');
+  expect((await decide(requestNo, 'reject')).body).toEqual(fail('ไม่สามารถปฏิเสธรายการที่อนุมัติแล้ว'));
+  expect((await decide(requestNo, 'issue')).body).toMatchObject({ ok: true, status: 'เบิก ERP แล้ว' });
+  expect(await stockOf(partId)).toBe(3);
 });
 
 test('requests are refused without a valid ticket, part or quantity', async () => {
@@ -156,6 +175,7 @@ test('every action leaves the same records behind', async () => {
   const second = (await ask({ ticketNo, partId, qty: 1 })).body.item.id;
   const third = (await ask({ ticketNo, partId, qty: 1 })).body.item.id;
   await decide(first, 'approve');
+  await decide(first, 'issue');
   await decide(second, 'reject', { reason: ' ไม่ใช้ ' });
   await rows(`UPDATE material_requests SET status = 'approved', erp_doc_no = 'ERP-X' WHERE request_no = $1`, [third]);
   await decide(third, 'issue');

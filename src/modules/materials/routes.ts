@@ -25,7 +25,7 @@ export const materialRoutes = new Elysia({ prefix: '/api/material-requests', tag
     '/:requestNo/approve',
     ({ params, user }) =>
       respond('อนุมัติไม่สำเร็จ', () => materials.approveMaterialRequest(user, params.requestNo)),
-    doc('อนุมัติและตัดสต๊อก')
+    doc('อนุมัติ (ยังไม่ตัดสต๊อก)')
   )
   .post(
     '/:requestNo/issue',
