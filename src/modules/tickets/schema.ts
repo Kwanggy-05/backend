@@ -72,7 +72,7 @@ export const createForm = formBody(
 
 export const submitForm = formBody(
   {},
-  { photos: 'รูปหลังซ่อม ต้องมีอย่างน้อย 1 รูป นับรวมที่เคยส่ง' }
+  { photos: 'รูปหลังซ่อม 1-4 รูป นับรวมที่เคยส่ง' }
 );
 
 export const inspectionForm = formBody(

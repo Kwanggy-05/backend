@@ -72,7 +72,7 @@ export const transferForm = formBody(
     items: ITEMS,
   },
   {
-    evidence: 'รูปหลักฐาน อย่างน้อย 1 รูป',
+    evidence: 'รูปหลักฐาน 1-4 รูป',
     signatureKeyer: 'ลายเซ็นผู้ทำรายการ',
     signatureSender: 'ลายเซ็นผู้ส่ง',
     signatureReceiver: 'ลายเซ็นผู้รับ',

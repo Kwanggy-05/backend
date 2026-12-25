@@ -134,6 +134,7 @@ export async function createStockTransfer(user: McUser | null, input: TransferIn
   const transferAt = parseLocalDateTime(input.transferAt);
   const quantities = parseItems(input.items);
   if (evidence.length === 0) throw new AppError('กรุณาแนบรูปหลักฐานการส่งออกอย่างน้อย 1 รูป');
+  if (evidence.length > 4) throw new AppError('แนบรูปหลักฐานได้สูงสุด 4 รูป');
   evidence.forEach(validateImageFile);
   for (const file of Object.values(signatures)) if (file) validateImageFile(file);
 

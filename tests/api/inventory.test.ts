@@ -206,6 +206,11 @@ describe('send out', () => {
     ['unknown destination', { destBranchName: 'x' }, 'กรุณาเลือกสาขาปลายทาง'],
     ['unknown test site', { mode: 'loan', destBranchName: 'x' }, 'กรุณาเลือกสถานที่/สาขาที่นำไปทดสอบ'],
     ['no evidence photo', { evidence: undefined }, 'กรุณาแนบรูปหลักฐานการส่งออกอย่างน้อย 1 รูป'],
+    [
+      'more than 4 evidence photos',
+      { evidence: Array.from({ length: 5 }, (_, i) => photo(`e${i + 1}.png`)) },
+      'แนบรูปหลักฐานได้สูงสุด 4 รูป',
+    ],
     ['no items', { items: undefined }, 'กรุณาเพิ่มรายการอะไหล่'],
     ['empty items', { items: '[]' }, 'กรุณาเพิ่มรายการอะไหล่'],
     ['broken items', { items: '{' }, 'รายการอะไหล่ไม่ถูกต้อง'],
@@ -408,7 +413,7 @@ test('a document opens with its items, evidence photos and signatures', async ()
   const a = await part(5, 20);
   const created = await transfer([{ partId: a.id, qty: 2 }], {
     sourceAddress: 'คลัง',
-    evidence: [photo('one.png'), photo('two.png', 'image/jpeg')],
+    evidence: [photo('one.png'), photo('two.png', 'image/jpeg'), photo('three.png'), photo('four.png')],
     signatureKeyer: photo('keyer.png'),
     signatureSender: photo('sender.png'),
     signatureReceiver: photo('receiver.png'),
@@ -428,7 +433,7 @@ test('a document opens with its items, evidence photos and signatures', async ()
       receiverUrl: expect.stringMatching(/^\/uploads\/transfers\/.+\.png$/),
     },
   });
-  expect(res.body.evidence.map((e: any) => e.fileName)).toEqual(['one.png', 'two.png']);
+  expect(res.body.evidence.map((e: any) => e.fileName)).toEqual(['one.png', 'two.png', 'three.png', 'four.png']);
   expect(res.body.evidence.every((e: any) => /^\/uploads\/transfers\//.test(e.url))).toBe(true);
 
   const plain = await transfer([{ partId: a.id, qty: 1 }]);
