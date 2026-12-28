@@ -1,4 +1,4 @@
-// Keeps every module in the shape described in docs/restructure-plan.md:
+// Keeps every module in the shape described in README.md:
 // routes -> service -> repository -> database.
 import { Glob } from 'bun';
 import { expect, test } from 'bun:test';

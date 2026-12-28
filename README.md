@@ -64,7 +64,7 @@ bun run test
 
 ## โครงสร้างโปรเจกต์
 
-แบ่งตามเรื่อง เหตุผลและแผนอยู่ใน [`docs/restructure-plan.md`](docs/restructure-plan.md)
+แบ่งตามเรื่อง ทางเดียวคือ `routes → service → repository → database`
 
 ```
 backend/
