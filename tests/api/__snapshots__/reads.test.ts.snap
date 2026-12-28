@@ -14,7 +14,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "17/12/2569 15:58:19",
     "createdShort": "17/12/69 15:58",
     "critical": false,
-    "durationHours": 0,
+    "durationHours": 0.07,
     "durationSteps": [
       {
         "key": "waiting",
@@ -37,7 +37,7 @@ exports[`/api/tickets 1`] = `
         "state": "done",
       },
     ],
-    "durationText": "0 ชม.",
+    "durationText": "0.1 ชม.",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MT-2612-00002",
@@ -102,7 +102,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "17/12/2569 15:06:53",
     "createdShort": "17/12/69 15:06",
     "critical": false,
-    "durationHours": 0,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -125,15 +125,15 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "0 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MT-2612-00001",
     "issue": "ทดสอบเลขใบงาน MT",
     "laborCost": 0,
     "location": "",
-    "needsAttention": false,
-    "overdue": false,
+    "needsAttention": true,
+    "overdue": true,
     "partsCost": 0,
     "photos": [
       {
@@ -169,7 +169,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "17/12/2569 14:54:42",
     "createdShort": "17/12/69 14:54",
     "critical": false,
-    "durationHours": 0,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -192,15 +192,15 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "0 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2612-00352",
     "issue": "ทดสอบสาย Supervisor มอบหมายงาน",
     "laborCost": 0,
     "location": "",
-    "needsAttention": false,
-    "overdue": false,
+    "needsAttention": true,
+    "overdue": true,
     "partsCost": 0,
     "photos": [
       {
@@ -240,7 +240,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "17/12/2569 14:50:19",
     "createdShort": "17/12/69 14:50",
     "critical": false,
-    "durationHours": 0,
+    "durationHours": 0.06,
     "durationSteps": [
       {
         "key": "waiting",
@@ -263,7 +263,7 @@ exports[`/api/tickets 1`] = `
         "state": "done",
       },
     ],
-    "durationText": "0 ชม.",
+    "durationText": "0.1 ชม.",
     "externalServiceCost": 0,
     "extraCost": 250,
     "id": "MC-2612-00351",
@@ -324,7 +324,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "17/12/2569 13:24:36",
     "createdShort": "17/12/69 13:24",
     "critical": false,
-    "durationHours": 0,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -347,15 +347,15 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "0 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2612-00350",
     "issue": "Test2",
     "laborCost": 0,
     "location": "",
-    "needsAttention": false,
-    "overdue": false,
+    "needsAttention": true,
+    "overdue": true,
     "partsCost": 0,
     "photos": [
       {
@@ -391,7 +391,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "17/12/2569 11:07:28",
     "createdShort": "17/12/69 11:07",
     "critical": false,
-    "durationHours": 0,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -414,15 +414,15 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "0 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2612-00349",
     "issue": "Test",
     "laborCost": 0,
     "location": "",
-    "needsAttention": false,
-    "overdue": false,
+    "needsAttention": true,
+    "overdue": true,
     "partsCost": 0,
     "photos": [
       {
@@ -769,7 +769,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "10/12/2569 08:45:00",
     "createdShort": "10/12/69 08:45",
     "critical": false,
-    "durationHours": 134,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -792,7 +792,7 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "5 วัน 14 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2612-00325",
@@ -829,7 +829,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "07/12/2569 14:30:00",
     "createdShort": "7/12/69 14:30",
     "critical": false,
-    "durationHours": 200,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -852,7 +852,7 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "8 วัน 8 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2612-00319",
@@ -888,7 +888,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "04/12/2569 09:12:00",
     "createdShort": "4/12/69 09:12",
     "critical": false,
-    "durationHours": 278,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -911,7 +911,7 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "11 วัน 14 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2612-00311",
@@ -945,7 +945,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "18/11/2569 16:05:00",
     "createdShort": "18/11/69 16:05",
     "critical": true,
-    "durationHours": 654,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -968,7 +968,7 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "27 วัน 6 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2611-00289",
@@ -1005,7 +1005,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "02/11/2569 10:20:00",
     "createdShort": "2/11/69 10:20",
     "critical": true,
-    "durationHours": 1044,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -1028,7 +1028,7 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "43 วัน 12 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 500,
     "id": "MC-2611-00215",
@@ -1067,7 +1067,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "12/10/2569 13:40:00",
     "createdShort": "12/10/69 13:40",
     "critical": true,
-    "durationHours": 1545,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -1090,7 +1090,7 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "64 วัน 9 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2610-00142",
@@ -1127,7 +1127,7 @@ exports[`/api/tickets 1`] = `
     "createdAt": "05/10/2569 08:15:00",
     "createdShort": "5/10/69 08:15",
     "critical": true,
-    "durationHours": 1718,
+    "durationHours": "NOW",
     "durationSteps": [
       {
         "key": "waiting",
@@ -1150,7 +1150,7 @@ exports[`/api/tickets 1`] = `
         "state": "pending",
       },
     ],
-    "durationText": "71 วัน 14 ชม.",
+    "durationText": "NOW",
     "externalServiceCost": 0,
     "extraCost": 0,
     "id": "MC-2610-00108",
@@ -2009,7 +2009,7 @@ exports[`/api/intelligence 1`] = `
     },
   ],
   "summary": {
-    "avgMttrHours": 2.1666666666666665,
+    "avgMttrHours": 2.1886562726388887,
     "breakdowns": 18,
     "linkedMachines": 3,
     "repeatBreakdowns": 1,

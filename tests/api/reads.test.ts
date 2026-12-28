@@ -15,7 +15,7 @@ const get = async (path: string) => {
   return res.body;
 };
 
-/** Open tickets measure up to "now", so their seconds change between runs. */
+/** Open tickets measure up to "now", so their times change between runs. */
 const withStableOpenDurations = (tickets: any[]) =>
   tickets.map((ticket) => {
     if (ticket.status === 'closed' || ticket.status === 'cancelled') return ticket;
@@ -23,6 +23,8 @@ const withStableOpenDurations = (tickets: any[]) =>
       ...ticket,
       durationSteps: ticket.durationSteps.map((step: any) => ({ ...step, seconds: 'NOW' })),
       totalDurationSeconds: 'NOW',
+      durationHours: 'NOW',
+      durationText: 'NOW',
     };
   });
 
