@@ -15,6 +15,17 @@ const get = async (path: string) => {
   return res.body;
 };
 
+/** Open tickets measure up to "now", so their seconds change between runs. */
+const withStableOpenDurations = (tickets: any[]) =>
+  tickets.map((ticket) => {
+    if (ticket.status === 'closed' || ticket.status === 'cancelled') return ticket;
+    return {
+      ...ticket,
+      durationSteps: ticket.durationSteps.map((step: any) => ({ ...step, seconds: 'NOW' })),
+      totalDurationSeconds: 'NOW',
+    };
+  });
+
 test.each([
   '/api/tickets',
   '/api/tickets/form-options',
@@ -29,7 +40,8 @@ test.each([
   '/api/nas-tokens',
   '/api/notifications',
 ])('%s', async (path) => {
-  expect(await get(path)).toMatchSnapshot();
+  const body = await get(path);
+  expect(path === '/api/tickets' ? withStableOpenDurations(body) : body).toMatchSnapshot();
 });
 
 test('/api/members', async () => {

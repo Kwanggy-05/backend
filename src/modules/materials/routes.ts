@@ -22,6 +22,14 @@ export const materialRoutes = new Elysia({ prefix: '/api/material-requests', tag
     { body: schema.createBody, ...doc('ขอเบิกอะไหล่ให้ใบงาน') }
   )
   .post(
+    '/direct-issue',
+    ({ body, user }) =>
+      respond('เบิกอะไหล่ไม่สำเร็จ', () =>
+        materials.issueMaterialRequestDirect(user, body ?? {})
+      ),
+    { body: schema.directIssueBody, ...doc('เบิกอะไหล่จากใบงานโดยตรง (ไม่ต้องอนุมัติ)') }
+  )
+  .post(
     '/:requestNo/approve',
     ({ params, user }) =>
       respond('อนุมัติไม่สำเร็จ', () => materials.approveMaterialRequest(user, params.requestNo)),

@@ -10,6 +10,7 @@ import type {
   CancelRequestListRow,
   CancelRequestRow,
   RepairLogRow,
+  StatusHistoryRow,
   TicketRow,
 } from './repository';
 
@@ -18,6 +19,7 @@ import {
   formatBuddhistShort,
   formatDurationText,
 } from '../../shared/format';
+import { computeTicketDurationSteps } from './durationSteps';
 import { urgencyInThai } from './labels';
 
 export function toRepairLog(row: RepairLogRow): RepairLog {
@@ -69,8 +71,21 @@ export function toTicket(
   row: TicketRow,
   logs: RepairLog[] | undefined,
   photos: TicketPhoto[],
-  cancelRequests: TicketCancelRequest[] = []
+  cancelRequests: TicketCancelRequest[] = [],
+  history: StatusHistoryRow[] = []
 ): RepairTicket {
+  const { steps: durationSteps, totalSeconds: totalDurationSeconds } =
+    computeTicketDurationSteps({
+      status: row.status,
+      createdAt: row.created_at,
+      acceptedAt: row.accepted_at,
+      closedAt: row.closed_at,
+      history: history.map((entry) => ({
+        fromStatus: entry.from_status,
+        toStatus: entry.to_status,
+        at: entry.changed_at,
+      })),
+    });
   return {
     id: row.ticket_no,
     queueNo: row.queue_no,
@@ -104,6 +119,8 @@ export function toTicket(
     location: row.location ?? '',
     durationText: formatDurationText(Number(row.duration_hours)),
     durationHours: Number(row.duration_hours),
+    durationSteps,
+    totalDurationSeconds,
     status: row.status,
     carriedOver: row.carried_over,
     critical: row.critical,

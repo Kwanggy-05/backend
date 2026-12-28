@@ -262,7 +262,7 @@ exports[`every action leaves the same trail: audit log, history and notification
     },
     {
       "action": "ticket.cancel",
-      "actor_name": "K-SUP",
+      "actor_name": "K-ADMIN-TRAIL",
       "detail": {
         "from": "accepted",
         "reason": "ซ้ำ",
@@ -339,7 +339,7 @@ exports[`every action leaves the same trail: audit log, history and notification
       "to_status": "accepted",
     },
     {
-      "changed_by_name": "K-SUP",
+      "changed_by_name": "K-ADMIN-TRAIL",
       "from_status": "accepted",
       "note": "ซ้ำ",
       "to_status": "cancelled",
@@ -425,6 +425,28 @@ exports[`every action leaves the same trail: audit log, history and notification
     "createdShort": "TIME",
     "critical": false,
     "durationHours": 0,
+    "durationSteps": [
+      {
+        "key": "waiting",
+        "seconds": 0,
+        "state": "done",
+      },
+      {
+        "key": "working",
+        "seconds": 0,
+        "state": "done",
+      },
+      {
+        "key": "inspecting",
+        "seconds": 0,
+        "state": "done",
+      },
+      {
+        "key": "closed",
+        "seconds": 0,
+        "state": "done",
+      },
+    ],
     "durationText": "0 ชม.",
     "externalServiceCost": 0,
     "extraCost": 18,
@@ -455,6 +477,7 @@ exports[`every action leaves the same trail: audit log, history and notification
     "technicianId": "K-TECH",
     "technicianName": "K-TECH",
     "technicianPhone": "0800000000",
+    "totalDurationSeconds": 0,
     "travelCost": 0,
     "urgency": "เร่งด่วน",
     "vatCost": 0,

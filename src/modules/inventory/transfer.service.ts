@@ -4,7 +4,7 @@ import type { BranchIssueInitialData, BranchTransferDetailView } from './types';
 
 import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
-import { requireRole, STOCK_STAFF } from '../../shared/auth-guard';
+import { requireRole, BRANCH_ISSUE_STAFF } from '../../shared/auth-guard';
 import { nextReturnDocNo, nextTransferDocNo } from '../../shared/doc-number';
 import { AppError } from '../../shared/errors';
 import { bangkokToday, parseLocalDateTime } from '../../shared/format';
@@ -125,7 +125,7 @@ function parseDestination(mode: repo.TransferMode, name: string) {
 }
 
 export async function createStockTransfer(user: McUser | null, input: TransferInput) {
-  const actor = requireRole(user, STOCK_STAFF);
+  const actor = requireRole(user, BRANCH_ISSUE_STAFF);
 
   const mode = parseMode(input.mode);
   const { sourceBranchName, evidence, signatures } = input;
@@ -236,7 +236,7 @@ function parseReturnType(value: string): repo.ReturnType {
 }
 
 export async function createStockReturn(user: McUser | null, input: ReturnInput) {
-  const actor = requireRole(user, STOCK_STAFF);
+  const actor = requireRole(user, BRANCH_ISSUE_STAFF);
 
   const returnType = parseReturnType(input.returnType);
   if (!input.refDocNo) throw new AppError('กรุณาเลือกเลขที่เอกสารอ้างอิง');

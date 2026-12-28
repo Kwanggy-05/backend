@@ -2,7 +2,7 @@
 // caller must get a clear refusal: never a crash, and never a fault that ends up in our log.
 import { beforeAll, expect, spyOn, test } from 'bun:test';
 
-import { call, form, photo, routeNames, row, rows, signedIn, type Session } from './support';
+import { call, form, photo, PASSWORD, routeNames, row, rows, signedIn, type Session } from './support';
 
 type Fields = Record<string, unknown>;
 type Case = { fields: Fields; form?: Record<string, File | File[]>; path?: () => Promise<string> };
@@ -68,13 +68,16 @@ const CASES: Record<string, Case> = {
     fields: { reason: 'x', items: 'x', budget: 1, approver: 'x' },
     path: onTicket('need_replace', 'replacement'),
   },
-  'POST /api/tickets/:ticketNo/submit-repair': { fields: {}, form: { photos: PNG }, path: onTicket('done', 'submit-repair') },
+  'POST /api/tickets/:ticketNo/submit-repair': { fields: { password: PASSWORD }, form: { photos: PNG }, path: onTicket('done', 'submit-repair') },
   'POST /api/tickets/:ticketNo/inspection': {
     fields: { result: 'accepted', note: 'x', signerName: 'x' },
     form: { signature: PNG },
     path: onTicket('waiting_inspect', 'inspection'),
   },
   'POST /api/material-requests': { fields: { ticketNo: 'MT-NONE', partId: '1', qty: 1, note: 'x' } },
+  'POST /api/material-requests/direct-issue': {
+    fields: { ticketNo: 'MT-NONE', items: [{ partId: '1', qty: 1 }], note: 'x' },
+  },
   'POST /api/material-requests/:requestNo/reject': {
     fields: { reason: 'x' },
     path: async () => `/api/material-requests/${await materialRequest()}/reject`,

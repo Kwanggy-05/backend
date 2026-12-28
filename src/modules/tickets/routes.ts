@@ -79,7 +79,7 @@ export const ticketRoutes = new Elysia({ prefix: '/api/tickets', tags: ['ใบ�
       respond('ยกเลิกใบงานไม่สำเร็จ', () =>
         tickets.cancelTicket(user, params.ticketNo, body?.reason)
       ),
-    { body: schema.cancelBody, ...doc('Supervisor ยกเลิกใบงานทันที') }
+    { body: schema.cancelBody, ...doc('Admin ยกเลิกใบงานทันที') }
   )
   .post(
     '/:ticketNo/cancel-request',
@@ -87,7 +87,7 @@ export const ticketRoutes = new Elysia({ prefix: '/api/tickets', tags: ['ใบ�
       respond('ส่งคำขอยกเลิกใบงานไม่สำเร็จ', () =>
         tickets.requestTicketCancel(user, params.ticketNo, body?.reason)
       ),
-    { body: schema.cancelBody, ...doc('ส่งคำขอยกเลิกใบงานให้ Supervisor อนุมัติ') }
+    { body: schema.cancelBody, ...doc('ส่งคำขอยกเลิกใบงานให้ Admin อนุมัติ') }
   )
 
   .put(
@@ -136,7 +136,13 @@ export const ticketRoutes = new Elysia({ prefix: '/api/tickets', tags: ['ใบ�
     ({ request, params, user }) =>
       respond('ส่งงานให้ผู้แจ้งไม่สำเร็จ', async () => {
         const form = await readForm(request, user);
-        return tickets.submitRepairToReporter(user, params.ticketNo, formFiles(form, 'photos'));
+        const rawPassword = form.get('password');
+        return tickets.submitRepairToReporter(
+          user,
+          params.ticketNo,
+          formFiles(form, 'photos'),
+          typeof rawPassword === 'string' ? rawPassword : ''
+        );
       }),
     { parse: 'none', ...doc('ส่งงานให้ผู้แจ้งตรวจรับ', schema.submitForm) }
   )

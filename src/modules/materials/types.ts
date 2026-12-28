@@ -14,3 +14,16 @@ export type MaterialRequestItem = {
   note: string;
   amount?: number;
 };
+
+export type DirectIssuedPart = {
+  requestNo: string;
+  erpDocNo: string;
+  partId: string;
+  partCode: string;
+  partName: string;
+  qty: number;
+  unit: string;
+  unitCost: number;
+  amount: number;
+  stockAfter: number;
+};

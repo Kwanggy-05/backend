@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia';
 
-import { authPlugin } from '../../shared/auth-guard';
+import { authPlugin, effectiveRole } from '../../shared/auth-guard';
 import { respond } from '../../shared/errors';
 import { doc } from '../../shared/schema';
 import * as tickets from './service';
@@ -15,12 +15,12 @@ export const cancelRequestRoutes = new Elysia({
     '',
     async ({ user, status }) => {
       if (!user) return status(401, { message: 'Unauthenticated' });
-      if (!user.roles.supervisor && !user.roles.admin) {
+      if (effectiveRole(user) !== 'admin') {
         return status(403, { message: 'ไม่มีสิทธิ์ดูคำขอยกเลิกใบงาน' });
       }
       return tickets.getCancelRequests();
     },
-    doc('คำขอยกเลิกใบงานทั้งหมด (Supervisor/Admin)')
+    doc('คำขอยกเลิกใบงานทั้งหมด (Admin)')
   )
   .post(
     '/:id/approve',
@@ -28,7 +28,7 @@ export const cancelRequestRoutes = new Elysia({
       respond('อนุมัติคำขอไม่สำเร็จ', () =>
         tickets.reviewCancelRequest(user, params.id, 'approved')
       ),
-    doc('Supervisor อนุมัติคำขอ ใบงานเป็นยกเลิกงาน')
+    doc('Admin อนุมัติคำขอ ใบงานเป็นยกเลิกงาน')
   )
   .post(
     '/:id/reject',
@@ -36,5 +36,5 @@ export const cancelRequestRoutes = new Elysia({
       respond('ไม่อนุมัติคำขอไม่สำเร็จ', () =>
         tickets.reviewCancelRequest(user, params.id, 'rejected')
       ),
-    doc('Supervisor ไม่อนุมัติคำขอ ใบงานกลับไปสถานะเดิม')
+    doc('Admin ไม่อนุมัติคำขอ ใบงานกลับไปสถานะเดิม')
   );

@@ -75,6 +75,13 @@ export type RepairLogRow = {
   detail: string;
 };
 
+export type StatusHistoryRow = {
+  ticket_id: string;
+  from_status: TicketStatus | null;
+  to_status: TicketStatus;
+  changed_at: Date;
+};
+
 export type AttachmentRow = {
   id: string;
   ticket_id: string;
@@ -113,6 +120,15 @@ export async function listTickets(db: Queryable) {
    LEFT JOIN master_data s ON s.id = t.section_id
    LEFT JOIN master_data z ON z.id = t.zone_id
    ORDER BY t.created_at DESC`
+  );
+  return res.rows;
+}
+
+export async function listStatusHistory(db: Queryable) {
+  const res = await db.query<StatusHistoryRow>(
+    `SELECT ticket_id, from_status::text AS from_status, to_status::text AS to_status, changed_at
+     FROM ticket_status_history
+     ORDER BY ticket_id, changed_at, id`
   );
   return res.rows;
 }
@@ -298,6 +314,18 @@ export async function insertAttachment(
     ]
   );
   return res.rows[0]!;
+}
+
+export async function latestRepairLog(db: Queryable, ticketId: string) {
+  const res = await db.query<RepairLogRow>(
+    `SELECT id, ticket_id, by_name, logged_at, detail
+     FROM ticket_repair_logs
+     WHERE ticket_id = $1
+     ORDER BY logged_at DESC, id DESC
+     LIMIT 1`,
+    [ticketId]
+  );
+  return res.rows[0] ?? null;
 }
 
 export async function insertRepairLog(db: Queryable, ticketId: string, by: McUser, detail: string) {

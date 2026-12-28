@@ -18,7 +18,7 @@ import type {
 
 import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
-import { REPAIR_STAFF, requireRole } from '../../shared/auth-guard';
+import { REPAIR_STAFF, effectiveRole, requireRole } from '../../shared/auth-guard';
 import { nextTicketNo } from '../../shared/doc-number';
 import { AppError } from '../../shared/errors';
 import { formatBuddhistFull, parseLocalDateTime } from '../../shared/format';
@@ -32,6 +32,8 @@ import {
 } from '../../shared/input';
 import { saveImageFile, validateImageFile } from '../../shared/uploads';
 import { insertNotification } from '../notifications/repository';
+import { verifyPassword } from '../auth/password';
+import { findPasswordHashById } from '../auth/repository';
 import { resolveEntry } from '../master-data/service';
 import { categoryShort, parseUrgency, urgencyInThai } from './labels';
 import { toCancelRequest, toCancelRequestItem, toPhoto, toRepairLog, toTicket } from './mapper';
@@ -49,22 +51,25 @@ import {
 // ---------------------------------------------------------------- reading
 
 export async function getTickets(): Promise<RepairTicket[]> {
-  const [tickets, logs, attachments, cancelRequests] = await Promise.all([
+  const [tickets, logs, attachments, cancelRequests, statusHistory] = await Promise.all([
     repo.listTickets(pool),
     repo.listRepairLogs(pool),
     repo.listAttachments(pool),
     repo.listCancelRequestsByTicket(pool),
+    repo.listStatusHistory(pool),
   ]);
   const logsByTicket = Map.groupBy(logs, (log) => log.ticket_id);
   const photosByTicket = Map.groupBy(attachments, (photo) => photo.ticket_id);
   const requestsByTicket = Map.groupBy(cancelRequests, (request) => request.ticket_id);
+  const historyByTicket = Map.groupBy(statusHistory, (entry) => entry.ticket_id);
 
   return tickets.map((row) =>
     toTicket(
       row,
       logsByTicket.get(row.id)?.map(toRepairLog),
       (photosByTicket.get(row.id) ?? []).map(toPhoto),
-      (requestsByTicket.get(row.id) ?? []).map(toCancelRequest)
+      (requestsByTicket.get(row.id) ?? []).map(toCancelRequest),
+      historyByTicket.get(row.id) ?? []
     )
   );
 }
@@ -151,7 +156,7 @@ export type NewTicketInput = {
 };
 
 export async function createTicket(user: McUser | null, input: NewTicketInput) {
-  const reporter = requireRole(user, ['reporter', ...REPAIR_STAFF]);
+  const reporter = requireRole(user, ['reporter', 'technician', 'supervisor', 'admin']);
 
   const categoryId = requiredId(input.categoryId, 'กรุณาเลือกประเภทงาน');
   const issue = text(input.issue);
@@ -590,15 +595,29 @@ export async function recordIssuedParts(
 
 // ---------------------------------------------------------------- finishing
 
-export async function submitRepairToReporter(user: McUser | null, ticketNo: string, photos: File[]) {
+export async function submitRepairToReporter(
+  user: McUser | null,
+  ticketNo: string,
+  photos: File[],
+  password: string
+) {
   const actor = requireRole(user, REPAIR_STAFF);
   photos.forEach(validateImageFile);
 
   const added = await changeOpenTicket(ticketNo, async (client, ticket) => {
-    const repairResult = repairResultOf(ticket.status);
-    if (!repairResult) {
-      throw new AppError('กรุณาบันทึกผลการซ่อมเป็น "ซ่อมเสร็จ" หรือ "ต้องเปลี่ยนใหม่" ก่อนส่งตรวจรับ');
+    if (
+      ticket.status !== 'accepted' &&
+      ticket.status !== 'repairing' &&
+      ticket.status !== 'done' &&
+      ticket.status !== 'need_replace'
+    ) {
+      throw new AppError('กรุณาบันทึกสถานะกำลังซ่อมในขั้นตอนที่ 2 ก่อนส่งตรวจรับ');
     }
+    const latestLog = await repo.latestRepairLog(client, ticket.id);
+    if (!latestLog || !latestLog.detail.trim()) {
+      throw new AppError('กรุณากรอกรายละเอียดและสาเหตุในขั้นตอนที่ 2 ก่อนส่งตรวจรับ');
+    }
+    const repairResult = repairResultOf(ticket.status) ?? ticket.repairResult ?? 'ซ่อมสำเร็จ';
     const earlier = await repo.countClosingPhotos(client, ticket.id);
     if (earlier.count + photos.length === 0) {
       throw new AppError('กรุณาแนบรูปหลังซ่อมอย่างน้อย 1 รูปก่อนส่งตรวจรับ');
@@ -606,8 +625,12 @@ export async function submitRepairToReporter(user: McUser | null, ticketNo: stri
     if (earlier.count + photos.length > 4) {
       throw new AppError('แนบรูปหลังซ่อมได้สูงสุด 4 รูป');
     }
+    if (!password) throw new AppError('กรุณากรอกรหัสผ่านบัญชีของคุณ');
+    if (!verifyPassword(password, await findPasswordHashById(client, actor.id))) {
+      throw new AppError('รหัสผ่านบัญชีไม่ถูกต้อง');
+    }
 
-    await repo.setWaitingInspection(client, ticket.id, ticket.repairResult ?? repairResult);
+    await repo.setWaitingInspection(client, ticket.id, repairResult);
     await repo.insertHistory(client, {
       ticketId: ticket.id,
       from: ticket.status,
@@ -671,9 +694,9 @@ export async function submitReporterInspection(
     if (ticket.status !== 'waiting_inspect') {
       throw new AppError('ตรวจรับได้เฉพาะใบงานสถานะ "รอตรวจรับ" เท่านั้น');
     }
-    const isStaff = REPAIR_STAFF.some((role) => actor.roles[role]);
+    const isStaff = REPAIR_STAFF.includes(effectiveRole(actor) as McRole);
     if (ticket.reporterId !== actor.id && !isStaff) {
-      throw new AppError('เฉพาะผู้แจ้งหรือช่าง/ผู้ดูแลระบบเท่านั้นที่ลงนามตรวจรับได้');
+      throw new AppError('เฉพาะผู้แจ้งหรือช่าง/Admin เท่านั้นที่ลงนามตรวจรับได้');
     }
 
     const passed = result === 'accepted';
@@ -722,9 +745,9 @@ export async function submitReporterInspection(
 
 // ---------------------------------------------------------------- cancelling
 
-/** A supervisor cancels at once; everyone else asks a supervisor first. */
+/** An admin cancels at once; technicians ask an admin first. */
 export async function cancelTicket(user: McUser | null, ticketNo: string, reason: unknown) {
-  const actor = requireRole(user, ['supervisor']);
+  const actor = requireRole(user, ['admin']);
   const cleaned = text(reason);
   if (!cleaned) throw new AppError('กรุณาระบุเหตุผลการยกเลิก');
 
@@ -749,9 +772,6 @@ const REQUESTERS: McRole[] = ['technician', 'admin'];
 
 export async function requestTicketCancel(user: McUser | null, ticketNo: string, reason: unknown) {
   const actor = requireRole(user, REQUESTERS);
-  if (actor.roles.supervisor) {
-    throw new AppError('Supervisor ยกเลิกใบงานได้ทันที ไม่ต้องส่งคำขอ');
-  }
   const cleaned = text(reason);
   if (!cleaned) throw new AppError('กรุณาระบุเหตุผลการยกเลิก');
 
@@ -784,13 +804,13 @@ export async function getCancelRequests(): Promise<CancelRequestItem[]> {
   return (await repo.listCancelRequests(pool)).map(toCancelRequestItem);
 }
 
-/** Supervisor decides on a waiting request: the ticket is cancelled, or goes back to work. */
+/** Admin decides on a waiting request: the ticket is cancelled, or goes back to work. */
 export async function reviewCancelRequest(
   user: McUser | null,
   requestId: unknown,
   decision: 'approved' | 'rejected'
 ) {
-  const actor = requireRole(user, ['supervisor']);
+  const actor = requireRole(user, ['admin']);
   const id = requiredId(requestId, 'ไม่พบคำขอยกเลิกใบงาน');
 
   return withTransaction(async (client) => {

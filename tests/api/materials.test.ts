@@ -1,4 +1,4 @@
-import { beforeAll, expect, test } from 'bun:test';
+﻿import { beforeAll, expect, test } from 'bun:test';
 
 import { call, fail, form, photo, row, rows, signedIn, steady, whileInsertsFail, type Session } from './support';
 
@@ -206,3 +206,223 @@ test('every action leaves the same records behind', async () => {
     )
   ).toMatchSnapshot();
 });
+
+const direct = (body: unknown, who: Session = reporter) =>
+  call(who, 'POST', '/api/material-requests/direct-issue', body);
+
+test('direct issue deducts stock, books cost and records issued requests without approval', async () => {
+  const ticketNo = await ticketIn('waiting_parts');
+  const partA = await part(10);
+  const partB = await part(5);
+  const res = await direct({
+    ticketNo,
+    items: [
+      { partId: partA, qty: 3 },
+      { partId: partB, qty: 2 },
+    ],
+    note: ' เปลี่ยนด่วน ',
+  });
+
+  expect(res.body).toMatchObject({
+    ok: true,
+    ticketNo,
+    ticketStatus: 'repairing',
+    partsCostAdded: 125,
+  });
+  expect(res.body.items).toHaveLength(2);
+  expect(res.body.items[0]).toMatchObject({
+    partId: partA,
+    partName: 'ฟิวส์',
+    qty: 3,
+    unit: 'ตัว',
+    unitCost: 25,
+    amount: 75,
+    stockAfter: 7,
+  });
+  expect(res.body.items[0].requestNo).toMatch(/^MR-\d{4}-\d{3}$/);
+  expect(res.body.items[0].erpDocNo).toMatch(/^ERP-IS-\d+$/);
+  expect(res.body.items[1]).toMatchObject({
+    partId: partB,
+    qty: 2,
+    amount: 50,
+    stockAfter: 3,
+  });
+  expect(await stockOf(partA)).toBe(7);
+  expect(await stockOf(partB)).toBe(3);
+  expect(await ticket(ticketNo)).toEqual({ status: 'repairing', cost: 125 });
+
+  const requests = await rows(
+    `SELECT request_no, qty, status::text AS status, erp_doc_no, approved_by, approved_at, note
+     FROM material_requests WHERE ticket_id = (SELECT id FROM tickets WHERE ticket_no = $1) ORDER BY id`,
+    [ticketNo]
+  );
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toMatchObject({
+    request_no: res.body.items[0].requestNo,
+    qty: 3,
+    status: 'erp_issued',
+    erp_doc_no: res.body.items[0].erpDocNo,
+    approved_by: String(reporter.id),
+    note: 'เปลี่ยนด่วน',
+  });
+  expect(requests[0].approved_at).not.toBeNull();
+  expect(requests[1]).toMatchObject({ qty: 2, status: 'erp_issued' });
+
+  const movements = await rows(
+    `SELECT movement_type::text AS type, quantity_change AS change, balance_after AS balance, ref_doc AS ref
+     FROM stock_movements WHERE part_id = ANY($1::bigint[]) AND movement_type = 'issue' ORDER BY id`,
+    [[partA, partB]]
+  );
+  expect(movements).toEqual([
+    { type: 'issue', change: -3, balance: 7, ref: res.body.items[0].erpDocNo },
+    { type: 'issue', change: -2, balance: 3, ref: res.body.items[1].erpDocNo },
+  ]);
+  expect(
+    await rows(
+      `SELECT to_status::text AS to_status, note FROM ticket_status_history
+       WHERE ticket_id = (SELECT id FROM tickets WHERE ticket_no = $1) AND to_status = 'repairing'
+       ORDER BY id`,
+      [ticketNo]
+    )
+  ).toEqual([{ to_status: 'repairing', note: expect.stringContaining(res.body.items[0].requestNo) }]);
+  expect(
+    await row(
+      `SELECT count(*)::int AS count FROM audit_logs
+       WHERE action = 'material_request.direct_issue' AND entity_id = ANY($1::text[])`,
+      [[res.body.items[0].requestNo, res.body.items[1].requestNo]]
+    )
+  ).toEqual({ count: 2 });
+});
+
+test('direct issue takes stock only once when the same part is listed twice', async () => {
+  const ticketNo = await ticketIn('repairing');
+  const partId = await part(3);
+  const res = await direct({
+    ticketNo,
+    items: [
+      { partId, qty: 2 },
+      { partId, qty: 1 },
+    ],
+  });
+
+  expect(res.body).toMatchObject({ ok: true, ticketStatus: 'repairing', partsCostAdded: 75 });
+  expect(res.body.items).toHaveLength(1);
+  expect(res.body.items[0]).toMatchObject({ partId, qty: 3, amount: 75, stockAfter: 0 });
+  expect(await stockOf(partId)).toBe(0);
+  expect(
+    await row(
+      `SELECT count(*)::int AS count FROM material_requests
+       WHERE ticket_id = (SELECT id FROM tickets WHERE ticket_no = $1)`,
+      [ticketNo]
+    )
+  ).toEqual({ count: 1 });
+});
+
+test('direct issue changes nothing when any part in the list is short of stock', async () => {
+  const ticketNo = await ticketIn('waiting_parts');
+  const enough = await part(5);
+  const short = await part(1);
+  const res = await direct({
+    ticketNo,
+    items: [
+      { partId: enough, qty: 2 },
+      { partId: short, qty: 2 },
+    ],
+  });
+
+  expect(res.body).toEqual(fail('สต๊อกอะไหล่ไม่เพียงพอ (คงเหลือ 1 ฟิวส์)'));
+  expect(await stockOf(enough)).toBe(5);
+  expect(await stockOf(short)).toBe(1);
+  expect(await ticket(ticketNo)).toEqual({ status: 'waiting_parts', cost: 0 });
+  expect(
+    await row(
+      `SELECT count(*)::int AS count FROM material_requests
+       WHERE ticket_id = (SELECT id FROM tickets WHERE ticket_no = $1)`,
+      [ticketNo]
+    )
+  ).toEqual({ count: 0 });
+  expect(
+    await row(
+      `SELECT count(*)::int AS count FROM stock_movements
+       WHERE part_id = ANY($1::bigint[]) AND movement_type = 'issue'`,
+      [[enough, short]]
+    )
+  ).toEqual({ count: 0 });
+});
+
+test('direct issue is undone when recording the ticket status change fails', async () => {
+  const ticketNo = await ticketIn('waiting_parts');
+  const partId = await part(4);
+  await whileInsertsFail('ticket_status_history', async () => {
+    expect((await direct({ ticketNo, items: [{ partId, qty: 2 }] })).body.ok).toBe(false);
+  });
+  expect(await stockOf(partId)).toBe(4);
+  expect(await ticket(ticketNo)).toEqual({ status: 'waiting_parts', cost: 0 });
+  expect(
+    await row(
+      `SELECT count(*)::int AS count FROM material_requests
+       WHERE ticket_id = (SELECT id FROM tickets WHERE ticket_no = $1)`,
+      [ticketNo]
+    )
+  ).toEqual({ count: 0 });
+});
+
+test('direct issue validates inputs, ticket state and staff permission', async () => {
+  const ticketNo = await ticketIn('repairing');
+  const partId = await part(5);
+  const onlyReporter = await signedIn('M-ONLY-REPORTER', 'reporter');
+
+  expect((await direct({ ticketNo, items: [] })).body).toEqual(
+    fail('กรุณาเลือกอะไหล่ที่ต้องการเบิก')
+  );
+  expect((await direct({ ticketNo, items: [{ partId, qty: 0 }] })).body).toEqual(
+    fail('จำนวนต้องมากกว่า 0')
+  );
+  expect((await direct({ items: [{ partId, qty: 1 }] })).body).toEqual(fail('กรุณาเลือก Job'));
+  expect((await direct({ ticketNo: 'MT-NONE', items: [{ partId, qty: 1 }] })).body).toEqual(
+    fail('ไม่พบ Job ที่เลือก')
+  );
+  expect((await direct({ ticketNo: await ticketIn('closed'), items: [{ partId, qty: 1 }] })).body).toEqual(
+    fail('ไม่สามารถเบิกอะไหล่ให้ใบงานที่ปิดหรือยกเลิกแล้วได้')
+  );
+  expect(
+    (await direct({ ticketNo: await ticketIn('pending_cancel'), items: [{ partId, qty: 1 }] })).body
+  ).toEqual(fail('ใบงานนี้อยู่ระหว่างรออนุมัติยกเลิก ไม่สามารถเบิกอะไหล่ได้'));
+  expect((await direct({ ticketNo, items: [{ partId, qty: 1 }] }, onlyReporter)).body).toEqual(
+    fail('ไม่มีสิทธิ์ดำเนินการนี้')
+  );
+});
+
+
+test('concurrent direct issues on the same part never oversell stock', async () => {
+  const ticketNo = await ticketIn('repairing');
+  const partId = await part(3);
+  const results = await Promise.all([
+    direct({ ticketNo, items: [{ partId, qty: 2 }] }),
+    direct({ ticketNo, items: [{ partId, qty: 2 }] }),
+  ]);
+  expect(results.map((r) => r.body.ok).sort()).toEqual([false, true]);
+  expect(await stockOf(partId)).toBe(1);
+  expect(
+    await row(
+      `SELECT count(*)::int AS count FROM material_requests
+       WHERE ticket_id = (SELECT id FROM tickets WHERE ticket_no = $1)`,
+      [ticketNo]
+    )
+  ).toEqual({ count: 1 });
+});
+
+test('direct issue and an approved ERP issue on the same ticket do not deadlock', async () => {
+  for (let i = 0; i < 10; i += 1) {
+    const ticketNo = await ticketIn('repairing');
+    const partId = await part(50);
+    const requestNo = (await ask({ ticketNo, partId, qty: 1 })).body.item.id;
+    await decide(requestNo, 'approve');
+    const results = await Promise.all([
+      decide(requestNo, 'issue'),
+      direct({ ticketNo, items: [{ partId, qty: 1 }] }),
+    ]);
+    expect(results.map((r) => r.body.ok)).toEqual([true, true]);
+  }
+});
+

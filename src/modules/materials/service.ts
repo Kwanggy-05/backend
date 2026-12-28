@@ -1,15 +1,15 @@
 // Asking for spare parts for a ticket, and deciding on those requests.
 import type { McUser } from '../../types';
 import type { RequestStatus } from './repository';
-import type { MaterialRequestItem } from './types';
+import type { DirectIssuedPart, MaterialRequestItem } from './types';
 
 import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
-import { requireRole } from '../../shared/auth-guard';
+import { REPAIR_STAFF, MATERIAL_REQUESTERS, requireRole } from '../../shared/auth-guard';
 import { nextMaterialRequestNo } from '../../shared/doc-number';
 import { AppError } from '../../shared/errors';
 import { positiveInteger, requiredId, text, textOrNull } from '../../shared/input';
-import { findPart, moveStock } from '../inventory/parts.repository';
+import { findPart, lockParts, moveStock } from '../inventory/parts.repository';
 import { lockTicket } from '../tickets/repository';
 import { recordIssuedParts } from '../tickets/service';
 import { STATUS_IN_THAI, toRequest } from './mapper';
@@ -23,7 +23,7 @@ export async function createMaterialRequest(
   user: McUser | null,
   input: { ticketNo?: unknown; partId?: unknown; qty?: unknown; note?: unknown }
 ) {
-  const actor = requireRole(user, ['reporter', 'technician', 'supervisor', 'admin']);
+  const actor = requireRole(user, MATERIAL_REQUESTERS);
   const ticketNo = text(input.ticketNo);
   if (!ticketNo) throw new AppError('กรุณาเลือก Job');
   const partId = requiredId(input.partId, 'กรุณาเลือกอะไหล่');
@@ -58,6 +58,117 @@ export async function createMaterialRequest(
     return toRequest(row);
   });
   return { item };
+}
+
+function parseDirectIssueItems(value: unknown) {
+  const rawItems = Array.isArray(value) ? value : [];
+  if (rawItems.length === 0) throw new AppError('กรุณาเลือกอะไหล่ที่ต้องการเบิก');
+  const merged = new Map<number, number>();
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== 'object') throw new AppError('กรุณาเลือกอะไหล่');
+    const item = raw as { partId?: unknown; qty?: unknown };
+    const partId = requiredId(item.partId, 'กรุณาเลือกอะไหล่');
+    const qty = positiveInteger(item.qty, 'จำนวนต้องมากกว่า 0');
+    merged.set(partId, (merged.get(partId) ?? 0) + qty);
+  }
+  return [...merged].map(([partId, qty]) => ({ partId, qty }));
+}
+
+/** Takes parts straight out of stock for a ticket, with no separate approval/issue step. */
+export async function issueMaterialRequestDirect(
+  user: McUser | null,
+  input: { ticketNo?: unknown; items?: unknown; note?: unknown }
+) {
+  const actor = requireRole(user, REPAIR_STAFF);
+  const ticketNo = text(input.ticketNo);
+  if (!ticketNo) throw new AppError('กรุณาเลือก Job');
+  const items = parseDirectIssueItems(input.items);
+  const note = textOrNull(input.note) ?? 'เบิกอะไหล่จากใบงานโดยตรง';
+
+  return withTransaction(async (client) => {
+    // Lock parts before the ticket, in the same order as the approval-based issue flow.
+    const lockedParts = await lockParts(
+      client,
+      items.map((item) => item.partId)
+    );
+    const ticket = await lockTicket(client, ticketNo);
+    if (!ticket) throw new AppError('ไม่พบ Job ที่เลือก');
+    if (ticket.status === 'closed' || ticket.status === 'cancelled') {
+      throw new AppError('ไม่สามารถเบิกอะไหล่ให้ใบงานที่ปิดหรือยกเลิกแล้วได้');
+    }
+    if (ticket.status === 'pending_cancel') {
+      throw new AppError('ใบงานนี้อยู่ระหว่างรออนุมัติยกเลิก ไม่สามารถเบิกอะไหล่ได้');
+    }
+
+    const partById = new Map(lockedParts.map((part) => [Number(part.id), part]));
+    const lines = items.map((item) => {
+      const part = partById.get(item.partId);
+      if (!part) throw new AppError('ไม่พบอะไหล่ที่เลือก');
+      if (part.stock_qty < item.qty) {
+        throw new AppError(`สต๊อกอะไหล่ไม่เพียงพอ (คงเหลือ ${part.stock_qty} ${part.name})`);
+      }
+      return { item, part };
+    });
+
+    const issued: DirectIssuedPart[] = [];
+    for (const { item, part } of lines) {
+      const requestNo = await nextMaterialRequestNo(client);
+      const row = await repo.insertRequest(client, {
+        requestNo,
+        ticketId: ticket.id,
+        part: { id: part.id, code: part.code, name: part.name, unit: part.unit },
+        qty: item.qty,
+        requester: actor,
+        note,
+      });
+      const erpDocNo = row.erp_doc_no || `ERP-IS-${88250 + Number(row.id)}`;
+      await repo.setIssued(client, row.id, erpDocNo, actor.id);
+      const movement = (await moveStock(client, {
+        partId: part.id,
+        partName: part.name,
+        type: 'issue',
+        change: -item.qty,
+        refDoc: erpDocNo,
+        by: actor,
+        note: `Material request ${requestNo}`,
+      }))!;
+      const unitCost = Number(part.cost_per_unit);
+      const amount = item.qty * unitCost;
+      issued.push({
+        requestNo,
+        erpDocNo,
+        partId: String(part.id),
+        partCode: part.code,
+        partName: part.name,
+        qty: item.qty,
+        unit: part.unit,
+        unitCost,
+        amount,
+        stockAfter: movement.balance_after,
+      });
+      await audit(client, actor, 'material_request.direct_issue', 'material_request', requestNo, {
+        ticketNo,
+        partCode: part.code,
+        qty: item.qty,
+        erpDocNo,
+        stockAfter: movement.balance_after,
+        ticketPartsCostAdded: amount,
+      });
+    }
+
+    const partsCostAdded = issued.reduce((sum, item) => sum + item.amount, 0);
+    const requestNos = issued.map((item) => item.requestNo).join(', ');
+    const ticketStatus = await recordIssuedParts(
+      client,
+      { id: ticket.id, status: ticket.status },
+      {
+        cost: partsCostAdded,
+        by: actor,
+        note: `เบิกอะไหล่ ${requestNos} แล้ว กลับเข้าสู่การซ่อม`,
+      }
+    );
+    return { ticketNo, ticketStatus, partsCostAdded, items: issued };
+  });
 }
 
 function assertUndecided(status: RequestStatus, issuedMessage: string) {

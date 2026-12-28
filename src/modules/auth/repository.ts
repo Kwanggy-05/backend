@@ -26,6 +26,14 @@ const USER_COLUMNS = `
 
 // ---------------------------------------------------------------- accounts
 
+export async function findPasswordHashById(db: Queryable, userId: number) {
+  const res = await db.query<{ password_hash: string | null }>(
+    `SELECT password_hash FROM users WHERE id = $1`,
+    [userId]
+  );
+  return res.rows[0]?.password_hash ?? null;
+}
+
 export async function findAccount(db: Queryable, employeeCode: string) {
   const res = await db.query<
     UserRow & { password_hash: string; account_status: 'active' | 'suspended' }

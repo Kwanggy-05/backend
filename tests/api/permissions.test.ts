@@ -46,31 +46,32 @@ const EVERYONE = [R, T, S, A];
 /** Without a session or the right role the answer is HTTP 200 with { ok: false, error }. */
 const ACTIONS: Record<string, string[]> = {
   'POST /api/tickets': EVERYONE,
-  'PATCH /api/tickets/:ticketNo/status': [T, S, A],
+  'PATCH /api/tickets/:ticketNo/status': [T, A],
   'PATCH /api/tickets/:ticketNo/details': [T, A],
-  'POST /api/tickets/:ticketNo/accept': [T, S, A],
+  'POST /api/tickets/:ticketNo/accept': [T, A],
   'POST /api/tickets/:ticketNo/assign': [S, A],
-  'POST /api/tickets/:ticketNo/cancel': [S],
+  'POST /api/tickets/:ticketNo/cancel': [A],
   'POST /api/tickets/:ticketNo/cancel-request': [T, A],
-  'POST /api/cancel-requests/:id/approve': [S],
-  'POST /api/cancel-requests/:id/reject': [S],
-  'PUT /api/tickets/:ticketNo/expenses': [T, S, A],
-  'POST /api/tickets/:ticketNo/repair-logs': [T, S, A],
-  'PUT /api/tickets/:ticketNo/repair-team': [T, S, A],
-  'PUT /api/tickets/:ticketNo/vendor': [T, S, A],
-  'PUT /api/tickets/:ticketNo/replacement': [T, S, A],
-  'POST /api/tickets/:ticketNo/submit-repair': [T, S, A],
+  'POST /api/cancel-requests/:id/approve': [A],
+  'POST /api/cancel-requests/:id/reject': [A],
+  'PUT /api/tickets/:ticketNo/expenses': [T, A],
+  'POST /api/tickets/:ticketNo/repair-logs': [T, A],
+  'PUT /api/tickets/:ticketNo/repair-team': [T, A],
+  'PUT /api/tickets/:ticketNo/vendor': [T, A],
+  'PUT /api/tickets/:ticketNo/replacement': [T, A],
+  'POST /api/tickets/:ticketNo/submit-repair': [T, A],
   'POST /api/tickets/:ticketNo/inspection': EVERYONE,
-  'POST /api/material-requests': EVERYONE,
+  'POST /api/material-requests': [T, A],
+  'POST /api/material-requests/direct-issue': [T, A],
   'POST /api/material-requests/:requestNo/approve': [S, A],
   'POST /api/material-requests/:requestNo/issue': [S, A],
   'POST /api/material-requests/:requestNo/reject': [S, A],
-  'POST /api/spare-parts': [T, S, A],
-  'PATCH /api/spare-parts/:id': [T, S, A],
-  'POST /api/stock/receive-barcode': [T, S, A],
-  'POST /api/stock/receive-batch': [T, S, A],
-  'POST /api/stock/transfers': [T, S, A],
-  'POST /api/stock/returns': [T, S, A],
+  'POST /api/spare-parts': [T, A],
+  'PATCH /api/spare-parts/:id': [T, A],
+  'POST /api/stock/receive-barcode': [T, A],
+  'POST /api/stock/receive-batch': [T, A],
+  'POST /api/stock/transfers': [T, A],
+  'POST /api/stock/returns': [T, A],
   'POST /api/members': [A],
   'PATCH /api/members/:userId': [A],
   'PATCH /api/members/:userId/role': [A],
@@ -155,11 +156,11 @@ test('form options and notifications are empty without a session', async () => {
   expect((await call(null, 'GET', '/api/notifications')).body).toEqual([]);
 });
 
-test('only supervisor and admin can list cancel requests', async () => {
+test('only an admin can list cancel requests', async () => {
   const path = '/api/cancel-requests';
   expect((await call(null, 'GET', path)).status).toBe(401);
-  for (const role of [R, T]) expect((await call(users[role]!, 'GET', path)).status).toBe(403);
-  for (const role of [S, A]) expect((await call(users[role]!, 'GET', path)).status).toBe(200);
+  for (const role of [R, T, S]) expect((await call(users[role]!, 'GET', path)).status).toBe(403);
+  expect((await call(users[A]!, 'GET', path)).status).toBe(200);
 });
 
 test('only an admin can download a backup', async () => {

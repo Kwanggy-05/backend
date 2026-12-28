@@ -71,7 +71,7 @@ export const createForm = formBody(
 );
 
 export const submitForm = formBody(
-  {},
+  { password: 'รหัสผ่านบัญชีผู้ส่ง (จำเป็น)' },
   { photos: 'รูปหลังซ่อม 1-4 รูป นับรวมที่เคยส่ง' }
 );
 

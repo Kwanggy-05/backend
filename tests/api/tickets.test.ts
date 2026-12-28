@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 
-import { call, fail, form, photo, row, rows, signedIn, whileInsertsFail, type Session } from './support';
+import { call, fail, form, photo, row, rows, signedIn, whileInsertsFail, PASSWORD, type Session } from './support';
 
 let reporter: Session;
 let tech: Session;
@@ -346,18 +346,37 @@ describe('details, team, vendor and costs', () => {
 });
 
 describe('hand-over to the reporter', () => {
-  const submit = (no: string, photos?: File | File[]) => act(tech, 'POST', no, 'submit-repair', form({ photos }));
+  const submit = (no: string, photos?: File | File[]) =>
+    act(tech, 'POST', no, 'submit-repair', form({ photos, password: PASSWORD }));
   const inspect = (who: Session, no: string, fields: Parameters<typeof form>[0]) =>
     act(who, 'POST', no, 'inspection', form({ result: 'accepted', signature: photo('sign.png'), ...fields }));
+  const addLog = (no: string) =>
+    act(tech, 'POST', no, 'repair-logs', {
+      detail: 'การตรวจสอบ: ตรวจแล้ว\nการแก้ไข: ซ่อมแล้ว\nสาเหตุที่ยืนยันแล้ว (Root Cause): สายไฟหลุด',
+    });
 
-  test('submit needs a finished repair and a closing photo', async () => {
+  test('submit needs step 2 details, a closing photo and the sender password, then sends directly', async () => {
     const no = await ticketIn('repairing');
     expect((await submit(no, photo())).body).toEqual(
-      fail('กรุณาบันทึกผลการซ่อมเป็น "ซ่อมเสร็จ" หรือ "ต้องเปลี่ยนใหม่" ก่อนส่งตรวจรับ')
+      fail('กรุณากรอกรายละเอียดและสาเหตุในขั้นตอนที่ 2 ก่อนส่งตรวจรับ')
     );
-    await act(tech, 'PATCH', no, 'status', { status: 'done' });
+    expect((await addLog(no)).body.ok).toBe(true);
     expect((await submit(no)).body).toEqual(fail('กรุณาแนบรูปหลังซ่อมอย่างน้อย 1 รูปก่อนส่งตรวจรับ'));
     expect((await act(tech, 'POST', no, 'submit-repair')).body.ok).toBe(false);
+    expect(
+      (await act(tech, 'POST', no, 'submit-repair', form({ photos: photo('after.png') }))).body
+    ).toEqual(fail('กรุณากรอกรหัสผ่านบัญชีของคุณ'));
+    expect(
+      (
+        await act(
+          tech,
+          'POST',
+          no,
+          'submit-repair',
+          form({ photos: photo('after.png'), password: 'wrong-password' })
+        )
+      ).body
+    ).toEqual(fail('รหัสผ่านบัญชีไม่ถูกต้อง'));
     expect((await submit(no, photo('after.png'))).body).toEqual({
       ok: true,
       status: 'waiting_inspect',
@@ -365,6 +384,7 @@ describe('hand-over to the reporter', () => {
         { id: expect.any(String), type: 'closing_photo', url: expect.stringContaining(`/uploads/tickets/${no}/`), fileName: 'after.png' },
       ],
     });
+    expect(await db(no)).toMatchObject({ status: 'waiting_inspect', repair_result: 'ซ่อมสำเร็จ' });
     expect(await row(`SELECT user_id, title FROM notifications ORDER BY id DESC LIMIT 1`)).toEqual({
       user_id: String(reporter.id),
       title: 'งานซ่อมพร้อมตรวจรับ',
@@ -373,11 +393,11 @@ describe('hand-over to the reporter', () => {
 
   test('submit accepts at most 4 closing photos in total', async () => {
     const no = await ticketIn('repairing');
-    await act(tech, 'PATCH', no, 'status', { status: 'done' });
+    await addLog(no);
 
     const tooMany = Array.from({ length: 5 }, (_, i) => photo(`p${i + 1}.png`));
     expect((await submit(no, tooMany)).body).toEqual(fail('แนบรูปหลังซ่อมได้สูงสุด 4 รูป'));
-    expect(await db(no)).toMatchObject({ status: 'done' });
+    expect(await db(no)).toMatchObject({ status: 'repairing' });
     expect(
       await row(
         `SELECT count(*)::int AS n FROM ticket_attachments a JOIN tickets t ON t.id = a.ticket_id
@@ -388,10 +408,8 @@ describe('hand-over to the reporter', () => {
 
     expect((await submit(no, Array.from({ length: 3 }, (_, i) => photo(`a${i}.png`)))).body.ok).toBe(true);
     expect((await inspect(tech, no, { result: 'rejected', note: 'ยังไม่เรียบร้อย' })).body.ok).toBe(true);
-    await act(tech, 'PATCH', no, 'status', { status: 'done' });
     expect((await submit(no, photo('fourth.png'))).body.ok).toBe(true);
     expect((await inspect(tech, no, { result: 'rejected', note: 'อีกครั้ง' })).body.ok).toBe(true);
-    await act(tech, 'PATCH', no, 'status', { status: 'done' });
     expect((await submit(no, photo('fifth.png'))).body).toEqual(fail('แนบรูปหลังซ่อมได้สูงสุด 4 รูป'));
   });
 
@@ -416,7 +434,7 @@ describe('hand-over to the reporter', () => {
     expect((await inspect(tech, no, { result: 'rejected' })).body).toEqual(fail('กรุณาระบุเหตุผลที่ตรวจรับไม่ผ่าน'));
     expect((await inspect(tech, no, { result: 'rejected', note: 'ยังดับ' })).body).toMatchObject({ ok: true, status: 'repairing' });
     expect(await db(no)).toMatchObject({ status: 'repairing', inspection_result: 'rejected', closed_at: null });
-    await act(tech, 'PATCH', no, 'status', { status: 'done' });
+    await addLog(no);
     await submit(no, photo());
     expect(await db(no)).toMatchObject({ inspection_result: null, inspection_note: null, reporter_signature_url: null });
   });
@@ -433,35 +451,35 @@ describe('hand-over to the reporter', () => {
   test('another reporter cannot sign for this ticket', async () => {
     const stranger = await signedIn('K-STRANGER', 'reporter');
     expect((await inspect(stranger, await ticketIn('waiting_inspect'), {})).body).toEqual(
-      fail('เฉพาะผู้แจ้งหรือช่าง/ผู้ดูแลระบบเท่านั้นที่ลงนามตรวจรับได้')
+      fail('เฉพาะผู้แจ้งหรือช่าง/Admin เท่านั้นที่ลงนามตรวจรับได้')
     );
   });
 });
 
 describe('cancel', () => {
-  test('a supervisor cancels at once: needs a reason, removes the ticket from the queue and blocks further work', async () => {
+  test('an admin cancels at once: needs a reason, removes the ticket from the queue and blocks further work', async () => {
+    const admin = await signedIn('K-ADMIN-CANCEL', 'admin');
     const no = await ticketIn('accepted');
-    expect((await act(supervisor, 'POST', no, 'cancel', { reason: ' ' })).body).toEqual(fail('กรุณาระบุเหตุผลการยกเลิก'));
-    expect((await act(supervisor, 'POST', no, 'cancel', { reason: 'แจ้งซ้ำ' })).body).toEqual({ ok: true, status: 'cancelled' });
+    expect((await act(admin, 'POST', no, 'cancel', { reason: ' ' })).body).toEqual(fail('กรุณาระบุเหตุผลการยกเลิก'));
+    expect((await act(admin, 'POST', no, 'cancel', { reason: 'แจ้งซ้ำ' })).body).toEqual({ ok: true, status: 'cancelled' });
     expect(await db(no)).toMatchObject({ status: 'cancelled', queue_no: null });
-    expect(await lastHistory(no)).toEqual({ from: 'accepted', to: 'cancelled', by: 'K-SUP', note: 'แจ้งซ้ำ' });
+    expect(await lastHistory(no)).toEqual({ from: 'accepted', to: 'cancelled', by: 'K-ADMIN-CANCEL', note: 'แจ้งซ้ำ' });
 
     const closed = fail('ใบงานนี้ปิดหรือยกเลิกแล้ว');
     expect((await act(tech, 'POST', no, 'accept')).body).toEqual(closed);
     expect((await act(supervisor, 'POST', no, 'assign', { technicianId: String(tech.id) })).body).toEqual(closed);
-    expect((await act(supervisor, 'POST', no, 'cancel', { reason: 'อีกครั้ง' })).body).toEqual(closed);
+    expect((await act(admin, 'POST', no, 'cancel', { reason: 'อีกครั้ง' })).body).toEqual(closed);
     expect((await act(tech, 'POST', no, 'cancel-request', { reason: 'อีกครั้ง' })).body).toEqual(closed);
     expect((await act(tech, 'PUT', no, 'expenses', { items: [] })).body).toEqual(closed);
     expect((await act(tech, 'POST', no, 'repair-logs', { detail: 'x' })).body).toEqual(closed);
     expect((await act(tech, 'PUT', no, 'repair-team', {})).body).toEqual(closed);
     expect((await act(tech, 'PUT', no, 'vendor', { vendorName: 'x' })).body).toEqual(closed);
-    expect((await act(tech, 'POST', no, 'submit-repair', form({ photos: photo() }))).body).toEqual(closed);
+    expect((await act(tech, 'POST', no, 'submit-repair', form({ photos: photo(), password: PASSWORD }))).body).toEqual(closed);
   });
 
-  test('technician and admin cannot cancel directly', async () => {
-    const admin = await signedIn('K-ADMIN', 'admin');
+  test('technician and supervisor cannot cancel directly', async () => {
     const no = await ticketIn('accepted');
-    for (const who of [tech, admin]) {
+    for (const who of [tech, supervisor]) {
       expect((await act(who, 'POST', no, 'cancel', { reason: 'x' })).body).toEqual(fail('ไม่มีสิทธิ์ดำเนินการนี้'));
     }
     expect((await db(no)).status).toBe('accepted');
@@ -506,11 +524,11 @@ describe('cancel requests', () => {
     ]);
   });
 
-  test('an admin may ask too, a supervisor is told to cancel directly', async () => {
+  test('an admin may ask too, supervisors cannot', async () => {
     const no = await ticketIn('accepted');
     expect((await request(supervisor, no)).body).toEqual(fail('ไม่มีสิทธิ์ดำเนินการนี้'));
     const both = await signedIn('K-SUP-TECH', 'supervisor', 'technician');
-    expect((await request(both, no)).body).toEqual(fail('Supervisor ยกเลิกใบงานได้ทันที ไม่ต้องส่งคำขอ'));
+    expect((await request(both, no)).body).toEqual(fail('ไม่มีสิทธิ์ดำเนินการนี้'));
     expect((await request(admin, no)).body).toMatchObject({ ok: true, status: 'pending_cancel' });
     expect((await request(reporter, await ticketIn('accepted'))).body).toEqual(fail('ไม่มีสิทธิ์ดำเนินการนี้'));
   });
@@ -520,7 +538,7 @@ describe('cancel requests', () => {
     await request(tech, no);
     const onHold = fail('ใบงานนี้อยู่ระหว่างรออนุมัติยกเลิก ไม่สามารถดำเนินการได้');
     expect((await request(otherTech, no)).body).toEqual(onHold);
-    expect((await act(supervisor, 'POST', no, 'cancel', { reason: 'x' })).body).toEqual(onHold);
+    expect((await act(admin, 'POST', no, 'cancel', { reason: 'x' })).body).toEqual(onHold);
     expect((await act(tech, 'POST', no, 'accept')).body).toEqual(onHold);
     expect((await act(supervisor, 'POST', no, 'assign', { technicianId: String(tech.id) })).body).toEqual(onHold);
     expect((await act(tech, 'PUT', no, 'expenses', { items: [] })).body).toEqual(onHold);
@@ -540,32 +558,32 @@ describe('cancel requests', () => {
     const no = await ticketIn('waiting_parts');
     await request(tech, no);
     const { id } = await requestOf(no);
-    expect((await review(admin, id, 'approve')).body).toEqual(fail('ไม่มีสิทธิ์ดำเนินการนี้'));
+    expect((await review(supervisor, id, 'approve')).body).toEqual(fail('ไม่มีสิทธิ์ดำเนินการนี้'));
     expect((await review(tech, id, 'approve')).body).toEqual(fail('ไม่มีสิทธิ์ดำเนินการนี้'));
 
-    const res = await review(supervisor, id, 'approve');
-    expect(res.body).toMatchObject({ ok: true, ticketNo: no, status: 'cancelled', request: { status: 'approved', reviewedByName: 'K-SUP' } });
+    const res = await review(admin, id, 'approve');
+    expect(res.body).toMatchObject({ ok: true, ticketNo: no, status: 'cancelled', request: { status: 'approved', reviewedByName: 'K-ADMIN2' } });
     expect(await db(no)).toMatchObject({ status: 'cancelled', queue_no: null });
-    expect(await requestOf(no)).toMatchObject({ status: 'approved', reviewed_by_name: 'K-SUP' });
-    expect(await lastHistory(no)).toEqual({ from: 'pending_cancel', to: 'cancelled', by: 'K-SUP', note: 'อนุมัติคำขอยกเลิก: ลูกค้ายกเลิก' });
-    expect(await lastAudit(no)).toMatchObject({ action: 'ticket.cancel_approve', by: 'K-SUP' });
-    expect((await review(supervisor, id, 'reject')).body).toEqual(fail('คำขอนี้ได้รับการพิจารณาแล้ว'));
+    expect(await requestOf(no)).toMatchObject({ status: 'approved', reviewed_by_name: 'K-ADMIN2' });
+    expect(await lastHistory(no)).toEqual({ from: 'pending_cancel', to: 'cancelled', by: 'K-ADMIN2', note: 'อนุมัติคำขอยกเลิก: ลูกค้ายกเลิก' });
+    expect(await lastAudit(no)).toMatchObject({ action: 'ticket.cancel_approve', by: 'K-ADMIN2' });
+    expect((await review(admin, id, 'reject')).body).toEqual(fail('คำขอนี้ได้รับการพิจารณาแล้ว'));
   });
 
   test('rejecting puts the ticket back where it was, and it may be asked again', async () => {
     const no = await ticketIn('waiting_vendor');
     await request(tech, no);
     const first = await requestOf(no);
-    const res = await review(supervisor, first.id, 'reject');
+    const res = await review(admin, first.id, 'reject');
     expect(res.body).toMatchObject({ ok: true, status: 'waiting_vendor', request: { status: 'rejected' } });
     expect((await db(no)).status).toBe('waiting_vendor');
     expect(await lastHistory(no)).toEqual({
       from: 'pending_cancel',
       to: 'waiting_vendor',
-      by: 'K-SUP',
+      by: 'K-ADMIN2',
       note: 'ไม่อนุมัติคำขอยกเลิก กลับเป็น "รอผู้รับเหมา"',
     });
-    expect(await lastAudit(no)).toMatchObject({ action: 'ticket.cancel_reject', by: 'K-SUP' });
+    expect(await lastAudit(no)).toMatchObject({ action: 'ticket.cancel_reject', by: 'K-ADMIN2' });
     expect((await act(tech, 'PUT', no, 'vendor', { vendorName: 'x' })).body.ok).toBe(true);
 
     expect((await request(tech, no, 'อีกรอบ')).body.ok).toBe(true);
@@ -573,11 +591,11 @@ describe('cancel requests', () => {
   });
 
   test('unknown requests are refused', async () => {
-    expect((await review(supervisor, '999999', 'approve')).body).toEqual(fail('ไม่พบคำขอยกเลิกใบงาน'));
-    expect((await review(supervisor, 'abc', 'reject')).body).toEqual(fail('ไม่พบคำขอยกเลิกใบงาน'));
+    expect((await review(admin, '999999', 'approve')).body).toEqual(fail('ไม่พบคำขอยกเลิกใบงาน'));
+    expect((await review(admin, 'abc', 'reject')).body).toEqual(fail('ไม่พบคำขอยกเลิกใบงาน'));
   });
 
-  test('supervisor and admin see every request with its ticket, waiting ones first', async () => {
+  test('admin sees every request with its ticket, waiting ones first', async () => {
     const no = await ticketIn('repairing');
     await request(tech, no, 'ล่าสุด');
     const list = (await call(admin, 'GET', '/api/cancel-requests')).body;
@@ -615,10 +633,10 @@ test('every action leaves the same trail: audit log, history and notifications',
     [tech, 'PUT', 'expenses', { items: [{ type: 'labor', detail: ' ก ', amount: '7' }, { type: 'other', amount: 1 }] }],
     [tech, 'PATCH', 'status', { status: 'need_replace' }],
     [tech, 'PUT', 'replacement', { reason: 'พัง', budget: '99' }],
-    [tech, 'POST', 'submit-repair', form({ photos: photo() })],
+    [tech, 'POST', 'submit-repair', form({ photos: photo(), password: PASSWORD })],
     [tech, 'POST', 'inspection', form({ result: 'rejected', note: 'ไม่ผ่าน', signature: photo() })],
     [tech, 'PATCH', 'status', { status: 'done' }],
-    [tech, 'POST', 'submit-repair', form({ photos: [photo('x.png'), photo('y.png')] })],
+    [tech, 'POST', 'submit-repair', form({ photos: [photo('x.png'), photo('y.png')], password: PASSWORD })],
     [reporter, 'POST', 'inspection', form({ result: 'accepted', signature: photo() })],
   ];
   for (const [who, method, action, body] of steps) {
@@ -626,9 +644,10 @@ test('every action leaves the same trail: audit log, history and notifications',
   }
   const other = await ticketIn('waiting');
   await act(tech, 'POST', other, 'accept');
-  await act(supervisor, 'POST', other, 'cancel', { reason: 'ซ้ำ' });
+  const admin = await signedIn('K-ADMIN-TRAIL', 'admin');
+  await act(admin, 'POST', other, 'cancel', { reason: 'ซ้ำ' });
 
-  const names = new Map([reporter, tech, supervisor].map((u) => [String(u.id), u.name]));
+  const names = new Map([reporter, tech, supervisor, admin].map((u) => [String(u.id), u.name]));
   const tidy = (value: unknown) =>
     JSON.parse(
       JSON.stringify(value)
