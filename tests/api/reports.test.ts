@@ -20,10 +20,38 @@ beforeAll(async () => {
   user = await signedIn('REPORTS', 'supervisor');
   // One ticket reported and closed just now, so "today" is never empty.
   await rows(
-    `INSERT INTO tickets (ticket_no, reporter_name, category_short, issue, status, duration_hours, created_at, closed_at, parts_cost, vat_cost, extra_cost)
-     VALUES ('MT-TODAY', 'ผู้ทดสอบ', 'ซ่', 'ทดสอบรายงาน', 'closed', 30, now(), now(), 100, 7, 50)`
+    `INSERT INTO tickets (ticket_no, reporter_name, category_short, issue, status, created_at, closed_at, parts_cost, vat_cost, extra_cost)
+     VALUES ('MT-TODAY', 'ผู้ทดสอบ', 'ซ่', 'ทดสอบรายงาน', 'closed', now(), now(), 100, 7, 50)`
+  );
+  await rows(
+    `INSERT INTO tickets (ticket_no, reporter_name, issue, status, created_at, closed_at) VALUES
+     ('MT-OLD-OPEN', 'ผู้ทดสอบ', 'ค้างสามวัน', 'waiting', now() - interval '73 hours', NULL),
+     ('MT-NEW-OPEN', 'ผู้ทดสอบ', 'เพิ่งแจ้ง', 'waiting', now() - interval '2 hours', NULL),
+     ('MT-SLOW', 'ผู้ทดสอบ', 'ปิดช้า', 'closed', now() - interval '100 hours', now() - interval '70 hours'),
+     ('MT-ALMOST-2D', 'ผู้ทดสอบ', 'เกือบสองวัน', 'closed', now() - interval '47 hours 59 minutes', now())`
   );
   tickets = await get('/api/tickets');
+});
+
+test('a ticket is timed from when it was reported until it closed, or until now', () => {
+  const shown = (id: string) => {
+    const { durationHours, durationText, overdue } = tickets.find((t) => t.id === id);
+    return { hours: Math.round(durationHours), durationText, overdue };
+  };
+  expect(shown('MT-OLD-OPEN')).toEqual({ hours: 73, durationText: '3 วัน 1 ชม.', overdue: true });
+  expect(shown('MT-NEW-OPEN')).toEqual({ hours: 2, durationText: '2 ชม.', overdue: false });
+  expect(shown('MT-SLOW')).toEqual({ hours: 30, durationText: '1 วัน 6 ชม.', overdue: false });
+  expect(shown('MT-TODAY')).toEqual({ hours: 0, durationText: '0 ชม.', overdue: false });
+  // Rounds up to the next day instead of showing "1 วัน 24.0 ชม.".
+  expect(shown('MT-ALMOST-2D').durationText).toBe('2 วัน 0 ชม.');
+});
+
+test('the average repair time comes from the real times', async () => {
+  const { summary } = await get('/api/intelligence');
+  const { hours } = await row(
+    `SELECT avg(extract(epoch FROM closed_at - created_at) / 3600)::float AS hours FROM tickets WHERE status = 'closed'`
+  );
+  expect(summary.avgMttrHours).toBeCloseTo(hours, 1);
 });
 
 test('the overview has every ticket and an SLA summary that matches the database', async () => {
@@ -31,8 +59,8 @@ test('the overview has every ticket and an SLA summary that matches the database
   expect(listed.map((t: any) => t.id)).toEqual(tickets.map((t) => t.id));
   expect(sla).toMatchObject({
     closedCount: await count(`status = 'closed'`),
-    closedInSlaCount: await count(`status = 'closed' AND duration_hours <= 24`),
-    overdueCount: await count(`status NOT IN ('closed', 'cancelled') AND duration_hours > 48`),
+    closedInSlaCount: await count(`status = 'closed' AND closed_at - created_at <= interval '24 hours'`),
+    overdueCount: await count(`status NOT IN ('closed', 'cancelled') AND now() - created_at > interval '48 hours'`),
   });
   expect(listed.filter((t: any) => t.overdue)).toHaveLength(sla.overdueCount);
 });

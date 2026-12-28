@@ -87,9 +87,11 @@ export function toTicket(
         at: entry.changed_at,
       })),
     });
+  // The duration_hours column is never written, so the hours come from the real times.
+  const durationHours = Math.round(totalDurationSeconds / 36) / 100;
   const timing = {
     status: row.status,
-    durationHours: Number(row.duration_hours),
+    durationHours,
     critical: row.critical,
     urgency: urgencyInThai(row.urgency),
   };
@@ -124,8 +126,8 @@ export function toTicket(
     categoryShort: row.category_short ?? '',
     issue: row.issue,
     location: row.location ?? '',
-    durationText: formatDurationText(Number(row.duration_hours)),
-    durationHours: Number(row.duration_hours),
+    durationText: formatDurationText(durationHours),
+    durationHours,
     durationSteps,
     totalDurationSeconds,
     overdue: isOverdue(timing),

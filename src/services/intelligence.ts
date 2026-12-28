@@ -22,7 +22,7 @@ export async function getIntelligenceData(): Promise<IntelligenceData> {
       pm_note: string | null;
     }>(
       `WITH ticket_base AS (
-         SELECT t.id, t.asset_id, t.status, t.duration_hours, t.created_at,
+         SELECT t.id, t.asset_id, t.status, t.closed_at, t.created_at,
                 LAG(t.created_at) OVER (PARTITION BY t.asset_id ORDER BY t.created_at) AS prev_created_at
          FROM tickets t
          WHERE t.asset_id IS NOT NULL
@@ -31,7 +31,7 @@ export async function getIntelligenceData(): Promise<IntelligenceData> {
          SELECT asset_id,
                 COUNT(*)::int AS breakdowns,
                 COUNT(*) FILTER (WHERE status = 'closed')::int AS closed,
-                AVG(duration_hours) FILTER (WHERE status = 'closed') AS mttr_hours,
+                AVG(EXTRACT(EPOCH FROM (closed_at - created_at)) / 3600.0) FILTER (WHERE status = 'closed') AS mttr_hours,
                 AVG(EXTRACT(EPOCH FROM (created_at - prev_created_at)) / 3600.0) AS mtbf_hours,
                 COUNT(*) FILTER (
                   WHERE prev_created_at IS NOT NULL
@@ -70,7 +70,7 @@ export async function getIntelligenceData(): Promise<IntelligenceData> {
     }>(
       `SELECT COUNT(*)::int AS breakdowns,
               COUNT(DISTINCT asset_id) FILTER (WHERE asset_id IS NOT NULL)::int AS linked_machines,
-              AVG(duration_hours) FILTER (WHERE status = 'closed') AS avg_mttr
+              AVG(EXTRACT(EPOCH FROM (closed_at - created_at)) / 3600.0) FILTER (WHERE status = 'closed') AS avg_mttr
        FROM tickets`
     ),
   ]);

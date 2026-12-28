@@ -52,9 +52,10 @@ export function formatDateParts(value: Date | string | null | undefined) {
 }
 
 export function formatDurationText(hoursValue: number) {
-  const hours = Number(hoursValue) || 0;
+  // Rounded to what is shown first, so 47.98 hours reads as 2 days, not 1 day 24 hours.
+  const hours = Math.round((Number(hoursValue) || 0) * 10) / 10;
   const days = Math.floor(hours / 24);
-  const remaining = Math.round((hours - days * 24) * 100) / 100;
+  const remaining = Math.round((hours - days * 24) * 10) / 10;
   const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
   if (days > 0) return `${days} วัน ${fmt(remaining)} ชม.`;
   return `${fmt(hours)} ชม.`;

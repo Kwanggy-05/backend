@@ -39,7 +39,6 @@ export type TicketRow = {
   status: TicketStatus;
   carried_over: boolean;
   critical: boolean;
-  duration_hours: string | number;
   parts_cost: string | number;
   vat_cost: string | number;
   extra_cost: string | number;
@@ -105,7 +104,7 @@ export async function listTickets(db: Queryable) {
           t.category_id, t.section_id, t.zone_id, t.asset_id,
           t.category_short, t.issue, t.device_name, t.location,
           t.asset_code, t.breakdown_group, t.urgency, t.status,
-          t.carried_over, t.critical, t.duration_hours,
+          t.carried_over, t.critical,
           t.parts_cost, t.vat_cost, t.extra_cost,
           t.labor_cost, t.external_service_cost, t.travel_cost,
           t.repair_result, t.inspection_result, t.inspection_note,
