@@ -105,6 +105,10 @@ export type RepairTicket = {
   durationHours: number;
   durationSteps: TicketDurationStep[];
   totalDurationSeconds: number;
+  /** Open for longer than the limit in sla.ts. */
+  overdue: boolean;
+  /** Open, and overdue or marked as urgent. */
+  needsAttention: boolean;
   status: TicketStatus;
   carriedOver?: boolean;
   critical?: boolean;
@@ -142,6 +146,8 @@ export type TicketFormOptions = {
   sections: { id: string; code: string; name: string }[];
   assets: { id: string; code: string; name: string }[];
   technicians: { id: string; name: string; phone?: string }[];
+  /** Branch names, in the order to show them. */
+  branches: string[];
 };
 
 export type UpdateTicketDetailsPayload = {

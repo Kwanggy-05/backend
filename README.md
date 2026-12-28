@@ -84,7 +84,7 @@ backend/
 │  │  ├─ master-data/   # สถานที่, โซน, ประเภทงาน ฯลฯ
 │  │  ├─ assets/        # เครื่องจักร
 │  │  ├─ pm-plans/      # แผน PM และสร้างใบงานตามแผน
-│  │  ├─ reports/       # ข้อความ LINE, กำลังคน
+│  │  ├─ reports/       # สูตรรายงานทั้งหมด, ข้อความ LINE, กำลังคน
 │  │  ├─ audit-logs/    # ดูประวัติการใช้งาน
 │  │  ├─ notifications/ # แจ้งเตือน
 │  │  ├─ backup/        # สำรองข้อมูล, NAS token
@@ -111,6 +111,8 @@ backend/
 | `repository.ts` | SQL ทั้งหมดของเรื่องนั้น |
 | `mapper.ts` | แปลงข้อมูลจาก database เป็นข้อมูลที่ส่งหน้าจอ |
 | `workflow.ts` | (เฉพาะ tickets) สถานะไหนไปสถานะไหนได้ |
+| `sla.ts` | (เฉพาะ tickets) เกณฑ์ SLA, งานค้าง และงานวิกฤต |
+| `calculations.ts` | (เฉพาะ reports) สูตรคำนวณ ไม่แตะ database |
 
 เรื่องใหญ่แยก service และ repository ย่อยได้ เช่น `inventory/transfer.service.ts`
 
@@ -187,6 +189,13 @@ backend/
 | GET | `/api/stock-movements` | U | ประวัติเคลื่อนไหวสต็อก |
 | GET | `/api/branch-issue` | U | ข้อมูลหน้าเบิก/ยืมสาขา |
 | POST | `/api/reports/stock` | U | body `StockReportFilters` |
+| GET | `/api/reports/overview` | U | ใบงานทั้งหมด + สรุป SLA |
+| GET | `/api/reports/tv` | U | ข้อมูลหน้าจอ TV |
+| GET | `/api/reports/realtime?month=&section=&techCount=&asrsCount=` | U | ตัวเลขสด + ข้อความ LINE |
+| GET | `/api/reports/jobs?period=&month=&from=&to=&section=&status=&category=` | U | ใบงานตามตัวกรอง + ตัวเลขสรุป |
+| GET | `/api/reports/monthly-summary?month=&section=` | U | สรุปประจำเดือน |
+| GET | `/api/reports/dashboard?month=&section=&techCount=&asrsCount=` | U | Dashboard ผู้บริหาร |
+| GET | `/api/reports/history?search=&category=&range=` | U | ประวัติการซ่อม + ค่าใช้จ่าย |
 | POST | `/api/spare-parts` | tech/sup/admin | `multipart/form-data` (fields + optional `image` file) |
 | POST | `/api/stock/receive-barcode` | tech/sup/admin | body `{ barcode }` |
 | POST | `/api/stock/receive-batch` | tech/sup/admin | body `{ barcode, qty, refDoc? }` |

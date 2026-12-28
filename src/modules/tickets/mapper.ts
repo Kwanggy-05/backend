@@ -21,6 +21,7 @@ import {
 } from '../../shared/format';
 import { computeTicketDurationSteps } from './durationSteps';
 import { urgencyInThai } from './labels';
+import { isOverdue, needsAttention } from './sla';
 
 export function toRepairLog(row: RepairLogRow): RepairLog {
   return {
@@ -86,6 +87,12 @@ export function toTicket(
         at: entry.changed_at,
       })),
     });
+  const timing = {
+    status: row.status,
+    durationHours: Number(row.duration_hours),
+    critical: row.critical,
+    urgency: urgencyInThai(row.urgency),
+  };
   return {
     id: row.ticket_no,
     queueNo: row.queue_no,
@@ -121,6 +128,8 @@ export function toTicket(
     durationHours: Number(row.duration_hours),
     durationSteps,
     totalDurationSeconds,
+    overdue: isOverdue(timing),
+    needsAttention: needsAttention(timing),
     status: row.status,
     carriedOver: row.carried_over,
     critical: row.critical,

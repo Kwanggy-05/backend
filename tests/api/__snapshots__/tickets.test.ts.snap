@@ -456,6 +456,8 @@ exports[`every action leaves the same trail: audit log, history and notification
     "issue": "แก้",
     "laborCost": 7,
     "location": "",
+    "needsAttention": false,
+    "overdue": false,
     "partsCost": 0,
     "photos": null,
     "queueNo": null,

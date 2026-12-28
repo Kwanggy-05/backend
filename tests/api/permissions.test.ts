@@ -24,6 +24,13 @@ const SIGNED_IN_READS = [
   'GET /api/branch-issue',
   'GET /api/stock/transfers/:docNo',
   'POST /api/reports/stock',
+  'GET /api/reports/overview',
+  'GET /api/reports/tv',
+  'GET /api/reports/realtime',
+  'GET /api/reports/jobs',
+  'GET /api/reports/monthly-summary',
+  'GET /api/reports/dashboard',
+  'GET /api/reports/history',
   'GET /api/material-requests',
   'GET /api/members',
   'GET /api/members/sections',
@@ -152,6 +159,7 @@ test('form options and notifications are empty without a session', async () => {
     sections: [],
     assets: [],
     technicians: [],
+    branches: [],
   });
   expect((await call(null, 'GET', '/api/notifications')).body).toEqual([]);
 });

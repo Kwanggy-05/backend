@@ -34,6 +34,7 @@ import { saveImageFile, validateImageFile } from '../../shared/uploads';
 import { insertNotification } from '../notifications/repository';
 import { verifyPassword } from '../auth/password';
 import { findPasswordHashById } from '../auth/repository';
+import { ALL_BRANCHES } from '../inventory/branches';
 import { resolveEntry } from '../master-data/service';
 import { categoryShort, parseUrgency, urgencyInThai } from './labels';
 import { toCancelRequest, toCancelRequestItem, toPhoto, toRepairLog, toTicket } from './mapper';
@@ -75,7 +76,9 @@ export async function getTickets(): Promise<RepairTicket[]> {
 }
 
 export async function getTicketFormOptions(user: McUser | null): Promise<TicketFormOptions> {
-  if (!user) return { categories: [], zones: [], sections: [], assets: [], technicians: [] };
+  if (!user) {
+    return { categories: [], zones: [], sections: [], assets: [], technicians: [], branches: [] };
+  }
 
   const [categories, zones, sections, assets, technicians] = await Promise.all([
     repo.listMasterOptions(pool, 'job_category'),
@@ -90,6 +93,7 @@ export async function getTicketFormOptions(user: McUser | null): Promise<TicketF
     sections,
     assets,
     technicians: technicians.map((t) => ({ id: t.id, name: t.full_name, phone: t.phone ?? undefined })),
+    branches: ALL_BRANCHES,
   };
 }
 
