@@ -89,7 +89,7 @@ describe('create', () => {
       ['reporter_photo', 'a.png'],
       ['reporter_photo', 'b.jpg'],
     ]);
-    const file = await call(null, 'GET', photos[0].url);
+    const file = await call(reporter, 'GET', photos[0].url);
     expect(file.status).toBe(200);
     expect(file.headers.get('content-type')).toContain('image/png');
   });

@@ -73,7 +73,9 @@ export async function lockRequest(db: Queryable, requestNo: string) {
   const res = await db.query<{
     id: string;
     status: RequestStatus;
+    requester_id: string | null;
     qty: number;
+    unit: string;
     part_id: string;
     part_name: string;
     erp_doc_no: string | null;
@@ -83,7 +85,8 @@ export async function lockRequest(db: Queryable, requestNo: string) {
     ticket_no: string;
     ticket_status: TicketStatus;
   }>(
-    `SELECT mr.id, mr.status::text AS status, mr.qty, mr.part_id, mr.part_name, mr.erp_doc_no,
+    `SELECT mr.id, mr.status::text AS status, mr.requester_id, mr.qty, mr.unit,
+            mr.part_id, mr.part_name, mr.erp_doc_no,
             sp.stock_qty, sp.cost_per_unit,
             t.id AS ticket_id, t.ticket_no, t.status::text AS ticket_status
      FROM material_requests mr
@@ -98,8 +101,17 @@ export async function lockRequest(db: Queryable, requestNo: string) {
 
 /** Holds only the request, which is enough to reject it even if its part no longer exists. */
 export async function lockRequestStatus(db: Queryable, requestNo: string) {
-  const res = await db.query<{ id: string; status: RequestStatus }>(
-    `SELECT id, status::text AS status FROM material_requests WHERE request_no = $1 FOR UPDATE`,
+  const res = await db.query<{
+    id: string;
+    status: RequestStatus;
+    requester_id: string | null;
+    qty: number;
+    unit: string;
+    part_name: string;
+    ticket_id: string;
+  }>(
+    `SELECT id, status::text AS status, requester_id, qty, unit, part_name, ticket_id
+     FROM material_requests WHERE request_no = $1 FOR UPDATE`,
     [requestNo]
   );
   return res.rows[0] ?? null;

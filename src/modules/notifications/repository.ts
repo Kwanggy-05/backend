@@ -18,6 +18,22 @@ export async function insertNotification(db: Queryable, n: NewNotification) {
   );
 }
 
+/** Sends one to each active user who can decide on something, except the person who asked. */
+export async function notifyApprovers(
+  db: Queryable,
+  approvers: 'admins' | 'supervisors and admins',
+  askedBy: number,
+  n: Omit<NewNotification, 'userId'>
+) {
+  await db.query(
+    `INSERT INTO notifications (user_id, title, message, type, ref_type, ref_id)
+     SELECT id, $3, $4, $5, $6, $7
+     FROM users
+     WHERE account_status = 'active' AND id <> $1 AND (is_admin OR ($2 AND is_supervisor))`,
+    [askedBy, approvers !== 'admins', n.title, n.message, n.type, n.refType, n.refId ?? null]
+  );
+}
+
 export type NotificationRow = {
   id: string;
   title: string;

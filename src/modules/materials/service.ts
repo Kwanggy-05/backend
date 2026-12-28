@@ -1,4 +1,5 @@
 // Asking for spare parts for a ticket, and deciding on those requests.
+import type { PoolClient } from 'pg';
 import type { McUser } from '../../types';
 import type { RequestStatus } from './repository';
 import type { DirectIssuedPart, MaterialRequestItem } from './types';
@@ -10,6 +11,7 @@ import { nextMaterialRequestNo } from '../../shared/doc-number';
 import { AppError } from '../../shared/errors';
 import { positiveInteger, requiredId, text, textOrNull } from '../../shared/input';
 import { findPart, lockParts, moveStock } from '../inventory/parts.repository';
+import { insertNotification, notifyApprovers } from '../notifications/repository';
 import { lockTicket } from '../tickets/repository';
 import { recordIssuedParts } from '../tickets/service';
 import { STATUS_IN_THAI, toRequest } from './mapper';
@@ -54,6 +56,13 @@ export async function createMaterialRequest(
       ticketNo,
       partCode: part.code,
       qty,
+    });
+    await notifyApprovers(client, 'supervisors and admins', actor.id, {
+      title: 'ขอเบิกอะไหล่ รออนุมัติ',
+      message: `${requestNo} · ${part.name} ${qty} ${part.unit} · ${ticketNo}`,
+      type: 'material_request',
+      refType: 'ticket',
+      refId: ticket.id,
     });
     return toRequest(row);
   });
@@ -176,6 +185,27 @@ function assertUndecided(status: RequestStatus, issuedMessage: string) {
   if (status === 'rejected') throw new AppError('รายการนี้ถูกปฏิเสธแล้ว');
 }
 
+/** Tells whoever asked for the parts what was decided, unless they decided it themselves. */
+async function notifyRequester(
+  client: PoolClient,
+  actor: McUser,
+  requestNo: string,
+  request: { requester_id: string | null; part_name: string; qty: number; unit: string; ticket_id: string },
+  title: string,
+  reason?: string | null
+) {
+  if (!request.requester_id || Number(request.requester_id) === actor.id) return;
+  const parts = `${request.part_name} ${request.qty} ${request.unit}`;
+  await insertNotification(client, {
+    userId: request.requester_id,
+    title,
+    message: [requestNo, parts, reason].filter(Boolean).join(' · '),
+    type: 'material_request',
+    refType: 'ticket',
+    refId: request.ticket_id,
+  });
+}
+
 /** Approves a pending request. Nothing leaves stock until it is issued. */
 export async function approveMaterialRequest(user: McUser | null, requestNo: string) {
   const actor = requireRole(user, ['supervisor', 'admin']);
@@ -189,6 +219,7 @@ export async function approveMaterialRequest(user: McUser | null, requestNo: str
     await audit(client, actor, 'material_request.approve', 'material_request', requestNo, {
       status: 'approved',
     });
+    await notifyRequester(client, actor, requestNo, request, 'คำขอเบิกได้รับอนุมัติ');
     return { requestNo, status: STATUS_IN_THAI.approved };
   });
 }
@@ -234,6 +265,7 @@ export async function issueMaterialRequest(user: McUser | null, requestNo: strin
       ticketPartsCostAdded: partsCostAdded,
       ticketStatus,
     });
+    await notifyRequester(client, actor, requestNo, request, 'จ่ายอะไหล่แล้ว');
     return {
       requestNo,
       erpDocNo,
@@ -257,6 +289,14 @@ export async function rejectMaterialRequest(user: McUser | null, requestNo: stri
     await audit(client, actor, 'material_request.reject', 'material_request', requestNo, {
       reason: textOrNull(reason),
     });
+    await notifyRequester(
+      client,
+      actor,
+      requestNo,
+      request,
+      'คำขอเบิกไม่ได้รับอนุมัติ',
+      textOrNull(reason)
+    );
   });
   return { requestNo, status: STATUS_IN_THAI.rejected };
 }

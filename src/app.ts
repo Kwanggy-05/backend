@@ -5,6 +5,7 @@ import { staticPlugin } from '@elysiajs/static';
 import { swagger } from '@elysiajs/swagger';
 
 import { env } from './config/env';
+import { authPlugin } from './shared/auth-guard';
 import { INVALID_INPUT, userMessage } from './shared/errors';
 import { assetRoutes } from './modules/assets/routes';
 import { auditLogRoutes } from './modules/audit-logs/routes';
@@ -31,6 +32,21 @@ const API_NOTES = `
 
 mkdirSync(env.uploadRoot, { recursive: true });
 
+// Photos and signatures. The browser sends the session cookie with every picture on the page.
+const uploadRoutes = new Elysia()
+  .use(authPlugin)
+  .onBeforeHandle(({ user, status }) => {
+    if (!user) return status(401, { message: 'กรุณาเข้าสู่ระบบ' });
+  })
+  .use(
+    staticPlugin({
+      assets: env.uploadRoot,
+      prefix: '/uploads',
+      alwaysStatic: false,
+      directive: 'private',
+    })
+  );
+
 export const app = new Elysia()
   .onError(({ code, error, status }) => {
     if (code === 'NOT_FOUND') return status(404, { message: 'ไม่พบข้อมูลที่เรียก' });
@@ -55,7 +71,7 @@ export const app = new Elysia()
     })
   )
   .get('/', ({ redirect }) => redirect('/docs'), { detail: { hide: true } })
-  .use(staticPlugin({ assets: env.uploadRoot, prefix: '/uploads', alwaysStatic: false }))
+  .use(uploadRoutes)
   .use(healthRoutes)
   .use(authRoutes)
   .use(backupRoutes)

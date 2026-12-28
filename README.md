@@ -223,7 +223,7 @@ backend/
 | POST | `/api/nas-tokens` | admin | body `{ name }` (คืน plaintext token ครั้งเดียว) |
 | DELETE | `/api/nas-tokens/:tokenId` | admin | ยกเลิก token |
 | POST | `/api/nas-tokens/refresh` | admin | รีเฟรชรายการ token |
-| GET | `/uploads/*` | public | static ไฟล์อัปโหลด |
+| GET | `/uploads/*` | U | static ไฟล์อัปโหลด |
 
 หมายเหตุ: `U` = ต้องมี session (401 `Unauthenticated` ถ้าไม่มี), `session` = ต้องมี session
 แต่ไม่บังคับ role (action คืน `ActionResult` HTTP 200), role ในตารางคือ role ที่ `requireRole` ตรวจใน service

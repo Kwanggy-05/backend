@@ -31,7 +31,7 @@ import {
   type Loose,
 } from '../../shared/input';
 import { saveImageFile, validateImageFile } from '../../shared/uploads';
-import { insertNotification } from '../notifications/repository';
+import { insertNotification, notifyApprovers } from '../notifications/repository';
 import { verifyPassword } from '../auth/password';
 import { findPasswordHashById } from '../auth/repository';
 import { ALL_BRANCHES } from '../inventory/branches';
@@ -170,7 +170,7 @@ export async function createTicket(user: McUser | null, input: NewTicketInput) {
   const assetId = optionalId(input.assetId, 'อุปกรณ์ไม่ถูกต้อง');
   if (input.photos.length === 0) throw new AppError('กรุณาแนบรูปงานที่แจ้งซ่อมอย่างน้อย 1 รูป');
   if (input.photos.length > 4) throw new AppError('แนบรูปงานได้สูงสุด 4 รูป');
-  input.photos.forEach(validateImageFile);
+  await Promise.all(input.photos.map(validateImageFile));
 
   const ticketNo = await withTransaction(async (client) => {
     const category = await findCategory(client, categoryId);
@@ -608,7 +608,7 @@ export async function submitRepairToReporter(
   password: string
 ) {
   const actor = requireRole(user, REPAIR_STAFF);
-  photos.forEach(validateImageFile);
+  await Promise.all(photos.map(validateImageFile));
 
   const added = await changeOpenTicket(ticketNo, async (client, ticket) => {
     if (
@@ -693,7 +693,7 @@ export async function submitReporterInspection(
   const note = textOrNull(input.note);
   if (result === 'rejected' && !note) throw new AppError('กรุณาระบุเหตุผลที่ตรวจรับไม่ผ่าน');
   if (!signature) throw new AppError('กรุณาลงลายเซ็นผู้แจ้งก่อนยืนยันผลตรวจรับ');
-  validateImageFile(signature);
+  await validateImageFile(signature);
   const signerName = text(input.signerName) || actor.fullName;
 
   return changeTicket(ticketNo, async (client, ticket) => {
@@ -800,6 +800,13 @@ export async function requestTicketCancel(user: McUser | null, ticketNo: string,
       from: ticket.status,
       reason: cleaned,
     });
+    await notifyApprovers(client, 'admins', actor.id, {
+      title: 'ขอยกเลิกใบงาน รออนุมัติ',
+      message: `${ticketNo} · ${cleaned}`,
+      type: 'ticket_cancel_request',
+      refType: 'ticket',
+      refId: ticket.id,
+    });
     return toCancelRequest(row);
   });
   return { status: 'pending_cancel' as const, request };
@@ -852,6 +859,16 @@ export async function reviewCancelRequest(
       ticketNo,
       { requestId: request.id, requestedBy: request.requested_by_name, to: next }
     );
+    if (request.requested_by && Number(request.requested_by) !== actor.id) {
+      await insertNotification(client, {
+        userId: request.requested_by,
+        title: approved ? 'คำขอยกเลิกได้รับอนุมัติ' : 'คำขอยกเลิกไม่ได้รับอนุมัติ',
+        message: `${ticketNo} · ${approved ? 'ใบงานถูกยกเลิกแล้ว' : 'กลับไปทำงานต่อ'}`,
+        type: 'ticket_cancel_request',
+        refType: 'ticket',
+        refId: ticket.id,
+      });
+    }
     return { ticketNo, status: next, request: toCancelRequest(reviewed) };
   });
 }

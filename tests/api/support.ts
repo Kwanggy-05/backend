@@ -88,7 +88,11 @@ export function form(fields: Record<string, string | File | File[] | undefined>)
 }
 
 export function photo(name = 'photo.png', type = 'image/png', size = 64) {
-  return new File([new Uint8Array(size).fill(7)], name, { type });
+  const bytes = new Uint8Array(size).fill(7);
+  // The first bytes of a real file, because uploads are checked by their content.
+  const start = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }[type];
+  if (start && size > 0) bytes.set(start);
+  return new File([bytes], name, { type });
 }
 
 // ---------------------------------------------------------------- data

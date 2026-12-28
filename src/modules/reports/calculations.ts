@@ -218,7 +218,7 @@ export function busiestSections(tickets: RepairTicket[]): SectionProgress[] {
         name: name === '-' ? 'ไม่ระบุส่วนงาน' : name,
         total: rows.length,
         closed,
-        open: rows.length - closed,
+        open: rows.filter(isOpen).length,
         closedPercent: wholePercent(closed, rows.length),
       };
     });

@@ -31,6 +31,12 @@ const tickets = [
 const manpower = { techCount: 2, asrsCount: 1 };
 const ids = (list: { id: string }[]) => list.map((t) => t.id);
 
+test('a cancelled ticket is not counted as open in its section', () => {
+  expect(calc.busiestSections(tickets).find((s) => s.name === ASRS)).toEqual({
+    name: ASRS, total: 2, closed: 0, open: 1, closedPercent: 0,
+  });
+});
+
 test('a ticket is overdue after 48 hours, as long as it is open', () => {
   expect(isOverdue({ status: 'repairing', durationHours: 48 })).toBe(false);
   expect(isOverdue({ status: 'repairing', durationHours: 48.01 })).toBe(true);
