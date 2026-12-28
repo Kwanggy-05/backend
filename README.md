@@ -162,7 +162,7 @@ backend/
 | PATCH | `/api/tickets/:ticketNo/status` | tech/sup/admin | body `{ status }` |
 | PATCH | `/api/tickets/:ticketNo/details` | tech/admin | body `UpdateTicketDetailsPayload` |
 | POST | `/api/tickets/:ticketNo/accept` | tech/sup/admin | รับงาน |
-| POST | `/api/tickets/:ticketNo/assign` | sup/admin | body `{ technicianId, urgency }` |
+| POST | `/api/tickets/:ticketNo/assign` | sup/admin | body `{ technicianId, urgency }` ใบที่มีช่างแล้วจะถูกปฏิเสธ |
 | POST | `/api/tickets/:ticketNo/cancel` | tech/sup/admin | body `{ reason }` |
 | PUT | `/api/tickets/:ticketNo/expenses` | tech/sup/admin | body `{ items }` |
 | POST | `/api/tickets/:ticketNo/repair-logs` | tech/sup/admin | body `{ detail }` |

@@ -166,7 +166,26 @@ describe('accept and assign', () => {
     expect(await lastHistory(no)).toEqual({ from: 'waiting', to: 'accepted', by: 'K-SUP', note: 'มอบหมายงานให้ K-TECH' });
   });
 
-  test('reassigning work in progress keeps its status', async () => {
+  test('assign is refused once a technician has the ticket', async () => {
+    const taken = fail('งานนี้มีช่างผู้รับผิดชอบแล้ว');
+    const accepted = await ticketIn('waiting');
+    await act(tech, 'POST', accepted, 'accept');
+    const assigned = await ticketIn('waiting');
+    await act(supervisor, 'POST', assigned, 'assign', { technicianId: String(tech.id) });
+
+    for (const no of [accepted, assigned]) {
+      const before = await db(no);
+      const history = await lastHistory(no);
+      for (const who of [otherTech, tech]) {
+        const body = { technicianId: String(who.id), urgency: 'วิกฤต' };
+        expect((await act(supervisor, 'POST', no, 'assign', body)).body).toEqual(taken);
+      }
+      expect(await db(no)).toEqual(before);
+      expect(await lastHistory(no)).toEqual(history);
+    }
+  });
+
+  test('assigning work in progress that has no technician keeps its status', async () => {
     const no = await ticketIn('repairing');
     const res = await act(supervisor, 'POST', no, 'assign', { technicianId: String(otherTech.id) });
     expect(res.body).toMatchObject({ ok: true, status: 'repairing', technicianName: 'K-TECH2', urgency: 'ปกติ' });

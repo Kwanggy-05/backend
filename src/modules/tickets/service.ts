@@ -327,6 +327,8 @@ export async function assignTicket(
   const urgency = parseUrgency(input.urgency);
 
   return changeOpenTicket(ticketNo, async (client, ticket) => {
+    // Once a technician has the job it is not handed to anyone else.
+    if (ticket.technicianId !== null) throw new AppError('งานนี้มีช่างผู้รับผิดชอบแล้ว');
     const technician = await repo.findTechnician(client, technicianId);
     if (!technician) throw new AppError('ไม่พบช่างผู้รับผิดชอบ');
 
