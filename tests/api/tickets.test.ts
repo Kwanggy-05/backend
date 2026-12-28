@@ -407,15 +407,15 @@ describe('hand-over to the reporter', () => {
     ).toEqual({ n: 0 });
 
     expect((await submit(no, Array.from({ length: 3 }, (_, i) => photo(`a${i}.png`)))).body.ok).toBe(true);
-    expect((await inspect(tech, no, { result: 'rejected', note: 'ยังไม่เรียบร้อย' })).body.ok).toBe(true);
+    expect((await inspect(reporter, no, { result: 'rejected', note: 'ยังไม่เรียบร้อย' })).body.ok).toBe(true);
     expect((await submit(no, photo('fourth.png'))).body.ok).toBe(true);
-    expect((await inspect(tech, no, { result: 'rejected', note: 'อีกครั้ง' })).body.ok).toBe(true);
+    expect((await inspect(reporter, no, { result: 'rejected', note: 'อีกครั้ง' })).body.ok).toBe(true);
     expect((await submit(no, photo('fifth.png'))).body).toEqual(fail('แนบรูปหลังซ่อมได้สูงสุด 4 รูป'));
   });
 
   test('accepting closes the ticket with a signature', async () => {
     const no = await ticketIn('waiting_inspect');
-    const res = await inspect(tech, no, { signerName: 'คุณเอ', note: 'ดีมาก' });
+    const res = await inspect(reporter, no, { signerName: 'คุณเอ', note: 'ดีมาก' });
     expect(res.body).toEqual({
       ok: true,
       status: 'closed',
@@ -425,14 +425,14 @@ describe('hand-over to the reporter', () => {
       inspectionResult: 'accepted',
       inspectionNote: 'ดีมาก',
     });
-    expect(await db(no)).toMatchObject({ status: 'closed', queue_no: null, closer_name: 'K-TECH', closed_at: expect.any(Date) });
+    expect(await db(no)).toMatchObject({ status: 'closed', queue_no: null, closer_name: 'K-REPORTER', closed_at: expect.any(Date) });
     expect(await lastHistory(no)).toMatchObject({ from: 'waiting_inspect', to: 'closed', note: 'ผู้แจ้งตรวจรับและลงลายเซ็น: คุณเอ' });
   });
 
   test('rejecting sends it back to repair, and submitting again clears the rejection', async () => {
     const no = await ticketIn('waiting_inspect');
-    expect((await inspect(tech, no, { result: 'rejected' })).body).toEqual(fail('กรุณาระบุเหตุผลที่ตรวจรับไม่ผ่าน'));
-    expect((await inspect(tech, no, { result: 'rejected', note: 'ยังดับ' })).body).toMatchObject({ ok: true, status: 'repairing' });
+    expect((await inspect(reporter, no, { result: 'rejected' })).body).toEqual(fail('กรุณาระบุเหตุผลที่ตรวจรับไม่ผ่าน'));
+    expect((await inspect(reporter, no, { result: 'rejected', note: 'ยังดับ' })).body).toMatchObject({ ok: true, status: 'repairing' });
     expect(await db(no)).toMatchObject({ status: 'repairing', inspection_result: 'rejected', closed_at: null });
     await addLog(no);
     await submit(no, photo());
@@ -441,18 +441,27 @@ describe('hand-over to the reporter', () => {
 
   test('inspection is refused without a result, a signature or the right status', async () => {
     const no = await ticketIn('waiting_inspect');
-    expect((await inspect(tech, no, { result: 'maybe' })).body).toEqual(fail('กรุณาเลือกผลการตรวจรับ'));
-    expect((await inspect(tech, no, { signature: undefined })).body).toEqual(fail('กรุณาลงลายเซ็นผู้แจ้งก่อนยืนยันผลตรวจรับ'));
-    expect((await inspect(tech, await ticketIn('done'), {})).body).toEqual(
+    expect((await inspect(reporter, no, { result: 'maybe' })).body).toEqual(fail('กรุณาเลือกผลการตรวจรับ'));
+    expect((await inspect(reporter, no, { signature: undefined })).body).toEqual(fail('กรุณาลงลายเซ็นผู้แจ้งก่อนยืนยันผลตรวจรับ'));
+    expect((await inspect(reporter, await ticketIn('done'), {})).body).toEqual(
       fail('ตรวจรับได้เฉพาะใบงานสถานะ "รอตรวจรับ" เท่านั้น')
     );
   });
 
-  test('another reporter cannot sign for this ticket', async () => {
-    const stranger = await signedIn('K-STRANGER', 'reporter');
-    expect((await inspect(stranger, await ticketIn('waiting_inspect'), {})).body).toEqual(
-      fail('เฉพาะผู้แจ้งหรือช่าง/Admin เท่านั้นที่ลงนามตรวจรับได้')
-    );
+  test('nobody but the reporter can sign for this ticket, staff included', async () => {
+    const no = await ticketIn('waiting_inspect');
+    const others = [
+      await signedIn('K-STRANGER', 'reporter'),
+      tech,
+      supervisor,
+      await signedIn('K-ADMIN-SIGN', 'admin'),
+    ];
+    for (const who of others) {
+      expect((await inspect(who, no, {})).body).toEqual(
+        fail('เฉพาะผู้แจ้งของใบงานนี้เท่านั้นที่ลงลายเซ็นตรวจรับได้')
+      );
+    }
+    expect(await db(no)).toMatchObject({ status: 'waiting_inspect', reporter_signature_url: null });
   });
 });
 
@@ -634,7 +643,7 @@ test('every action leaves the same trail: audit log, history and notifications',
     [tech, 'PATCH', 'status', { status: 'need_replace' }],
     [tech, 'PUT', 'replacement', { reason: 'พัง', budget: '99' }],
     [tech, 'POST', 'submit-repair', form({ photos: photo(), password: PASSWORD })],
-    [tech, 'POST', 'inspection', form({ result: 'rejected', note: 'ไม่ผ่าน', signature: photo() })],
+    [reporter, 'POST', 'inspection', form({ result: 'rejected', note: 'ไม่ผ่าน', signature: photo() })],
     [tech, 'PATCH', 'status', { status: 'done' }],
     [tech, 'POST', 'submit-repair', form({ photos: [photo('x.png'), photo('y.png')], password: PASSWORD })],
     [reporter, 'POST', 'inspection', form({ result: 'accepted', signature: photo() })],

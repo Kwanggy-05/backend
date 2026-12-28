@@ -18,7 +18,7 @@ import type {
 
 import pool, { withTransaction } from '../../db/client';
 import { audit } from '../../shared/audit';
-import { REPAIR_STAFF, effectiveRole, requireRole } from '../../shared/auth-guard';
+import { REPAIR_STAFF, requireRole } from '../../shared/auth-guard';
 import { nextTicketNo } from '../../shared/doc-number';
 import { AppError } from '../../shared/errors';
 import { formatBuddhistFull, parseLocalDateTime } from '../../shared/format';
@@ -698,9 +698,8 @@ export async function submitReporterInspection(
     if (ticket.status !== 'waiting_inspect') {
       throw new AppError('ตรวจรับได้เฉพาะใบงานสถานะ "รอตรวจรับ" เท่านั้น');
     }
-    const isStaff = REPAIR_STAFF.includes(effectiveRole(actor) as McRole);
-    if (ticket.reporterId !== actor.id && !isStaff) {
-      throw new AppError('เฉพาะผู้แจ้งหรือช่าง/Admin เท่านั้นที่ลงนามตรวจรับได้');
+    if (ticket.reporterId !== actor.id) {
+      throw new AppError('เฉพาะผู้แจ้งของใบงานนี้เท่านั้นที่ลงลายเซ็นตรวจรับได้');
     }
 
     const passed = result === 'accepted';

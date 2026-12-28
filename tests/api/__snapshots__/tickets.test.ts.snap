@@ -193,12 +193,12 @@ exports[`every action leaves the same trail: audit log, history and notification
     },
     {
       "action": "ticket.reporter_inspection",
-      "actor_name": "K-TECH",
+      "actor_name": "K-REPORTER",
       "detail": {
         "note": "ไม่ผ่าน",
         "result": "rejected",
         "signaturePath": "/uploads/tickets/TICKET/inspection/FILE.png",
-        "signerName": "K-TECH",
+        "signerName": "K-REPORTER",
       },
       "entity_id": "TICKET",
       "entity_type": "ticket",
@@ -303,7 +303,7 @@ exports[`every action leaves the same trail: audit log, history and notification
       "to_status": "waiting_inspect",
     },
     {
-      "changed_by_name": "K-TECH",
+      "changed_by_name": "K-REPORTER",
       "from_status": "waiting_inspect",
       "note": "ตรวจรับไม่ผ่าน: ไม่ผ่าน",
       "to_status": "repairing",
