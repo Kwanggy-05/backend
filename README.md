@@ -94,8 +94,7 @@ backend/
 │  ├─ schema.sql        # โครงตารางที่ใช้จริง
 │  ├─ seed.sql          # ข้อมูลทดสอบ
 │  ├─ seed-uploads/     # รูปของข้อมูลทดสอบ
-│  ├─ migrations/       # สำหรับ database เก่า (schema.sql รวมไว้แล้ว)
-│  └─ maintenance_control_schema.sql  # ฉบับมีคำอธิบาย ไว้อ่านอย่างเดียว
+│  └─ migrations/       # สำหรับ database เก่า (schema.sql รวมไว้แล้ว)
 ├─ scripts/             # setup-db, test, fix-sequences และสคริปต์ข้อมูลเดิม
 ├─ tests/
 └─ uploads/             # รูปที่ผู้ใช้อัปโหลด (ไม่เก็บใน git)
