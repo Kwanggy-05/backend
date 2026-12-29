@@ -46,6 +46,10 @@ export async function createPmPlan(user: McUser | null, input: NewPlan) {
   const item = await withTransaction(async (client) => {
     const asset = await findAsset(client, assetId);
     if (!asset) throw new AppError('ไม่พบอุปกรณ์ที่เลือก');
+    await repo.lockAssetForNewPlan(client, asset.id);
+    if (await repo.planNameTaken(client, asset.id, name)) {
+      throw new AppError('อุปกรณ์นี้มีแผน PM ชื่อนี้อยู่แล้ว');
+    }
     const id = await repo.insertPlan(client, {
       assetId: asset.id,
       name,

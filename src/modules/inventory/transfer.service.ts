@@ -296,7 +296,13 @@ export async function createStockReturn(user: McUser | null, input: ReturnInput)
       });
       if (!movement) throw new AppError(`ไม่พบอะไหล่ ${line.partCode} ในคลัง`);
     }
-    if (cancelling) await repo.setTransferCancelled(client, transfer.id);
+    // A document that still has parts out stays open, so that the rest can come back later.
+    const allBack = [...sent].every(
+      ([partId, item]) =>
+        item.part_id === null ||
+        (returned.get(partId) ?? 0) + (quantities.get(partId) ?? 0) >= item.qty
+    );
+    if (cancelling && allBack) await repo.setTransferCancelled(client, transfer.id);
 
     await insertNotification(client, {
       userId: null,

@@ -14,6 +14,9 @@ function bangkokDate() {
 /**
  * The next number after the highest one already used with this prefix. The lock lasts until
  * the transaction ends, so two people saving at the same moment never get the same number.
+ *
+ * Longer numbers come first, because as text "1000" sorts before "999". Anything but digits
+ * after the prefix is not one of our numbers: people can type their own reference for stock.
  */
 async function nextNumber(
   client: PoolClient,
@@ -24,8 +27,11 @@ async function nextNumber(
   const [table, column] = source.split('.');
   await client.query(`SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, [prefix]);
   const res = await client.query<{ no: string }>(
-    `SELECT ${column} AS no FROM ${table} WHERE ${column} LIKE $1 ORDER BY ${column} DESC LIMIT 1`,
-    [`${prefix}%`]
+    `SELECT ${column} AS no FROM ${table}
+     WHERE ${column} ~ $1
+     ORDER BY length(${column}) DESC, ${column} DESC
+     LIMIT 1`,
+    [`^${prefix}[0-9]+$`]
   );
   const last = res.rows[0] ? Number.parseInt(res.rows[0].no.slice(prefix.length), 10) || 0 : 0;
   return `${prefix}${String(last + 1).padStart(digits, '0')}`;

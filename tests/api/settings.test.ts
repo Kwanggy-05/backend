@@ -64,6 +64,26 @@ test('PM plans', async () => {
   expect(await post('/api/pm-plans', { ...plan, frequency: 0 })).toEqual(fail('ความถี่ต้องมากกว่า 0 วัน'));
 });
 
+test('a machine cannot have the same PM plan twice, not even when both are sent at once', async () => {
+  const [one, two] = await rows(`SELECT id FROM assets ORDER BY id LIMIT 2`);
+  const plan = { assetId: one.id, name: 'Monthly Check', frequency: 30, nextDue: '2030-01-15', checklist: '' };
+  const taken = fail('อุปกรณ์นี้มีแผน PM ชื่อนี้อยู่แล้ว');
+
+  const answers = await Promise.all([1, 2, 3, 4].map(() => post('/api/pm-plans', plan)));
+  expect(answers.filter((answer) => answer.ok)).toHaveLength(1);
+  expect(answers.filter((answer) => !answer.ok)).toEqual([taken, taken, taken]);
+  expect(await rows(`SELECT id FROM pm_plans WHERE plan_name = 'Monthly Check'`)).toHaveLength(1);
+
+  // Other dates or letter case do not make it another plan; another machine or name does.
+  expect(await post('/api/pm-plans', { ...plan, name: ' monthly check ', frequency: 7, nextDue: '' })).toEqual(taken);
+  expect((await post('/api/pm-plans', { ...plan, assetId: two.id })).ok).toBe(true);
+  expect((await post('/api/pm-plans', { ...plan, name: 'Yearly Check' })).ok).toBe(true);
+
+  // A plan that is switched off no longer stands in the way.
+  await rows(`UPDATE pm_plans SET is_active = false WHERE asset_id = $1 AND plan_name = 'Monthly Check'`, [one.id]);
+  expect((await post('/api/pm-plans', plan)).ok).toBe(true);
+});
+
 test('due PM plans become tickets once, and the next date moves past today', async () => {
   await rows(`UPDATE pm_plans SET next_due = NULL`);
   const [late, today] = await rows(

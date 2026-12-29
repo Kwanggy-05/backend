@@ -74,15 +74,13 @@ test('the TV report covers 7 days ending today, in Thai time', async () => {
   expect(tv.openCount + tv.cancelledCount + tv.sla.closedCount).toBe(tv.tickets.length);
 });
 
-test('the realtime report uses the headcount being tried out, or else the saved one', async () => {
-  const live = await get('/api/reports/realtime?month=2026-12&section=all&techCount=7&asrsCount=4');
-  expect(live.total).toBe(tickets.length);
-  expect(live.categories.reduce((n: number, c: any) => n + c.count, 0)).toBe(tickets.length);
+test('the LINE text uses the headcount being tried out, or else the saved one', async () => {
+  const live = await get('/api/reports/jobs?period=monthly&month=2026-12&section=all&techCount=7&asrsCount=4');
   expect(live.lineText).toContain('อัตรากำลังพลรวม 11 คน');
 
   await rows(`INSERT INTO app_settings (key, value) VALUES ('manpower', '{"techCount":5,"asrsCount":1}')
               ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
-  expect((await get('/api/reports/realtime')).lineText).toContain('อัตรากำลังพลรวม 6 คน');
+  expect((await get('/api/reports/jobs')).lineText).toContain('อัตรากำลังพลรวม 6 คน');
 });
 
 test('the job report lists and counts the tickets that match', async () => {
@@ -93,9 +91,39 @@ test('the job report lists and counts the tickets that match', async () => {
   expect(closed.kpi).toMatchObject({ total: closed.tickets.length, closed: closed.tickets.length, pending: 0 });
   const today = bangkokToday();
   const todays = await get(`/api/reports/jobs?period=range&from=${today}&to=${today}`);
-  expect(todays.tickets.map((t: any) => t.id)).toContain('MT-TODAY');
-  // A cleared month field matches nothing, rather than quietly meaning this month.
-  expect((await get('/api/reports/jobs?period=monthly&month=')).tickets).toEqual([]);
+  const ids = (report: any) => report.tickets.map((t: any) => t.id);
+  expect(ids(todays)).toContain('MT-TODAY');
+  expect(ids(await get(`/api/reports/jobs?period=daily&date=${today}`))).toEqual(ids(todays));
+  // A cleared field matches nothing, rather than quietly meaning today.
+  for (const cleared of ['daily&date=', 'monthly&month=', 'yearly&year=']) {
+    expect((await get(`/api/reports/jobs?period=${cleared}`)).tickets).toEqual([]);
+  }
+});
+
+test('every number in the job report follows the month and the section', async () => {
+  const inNovember = `created_at >= '2026-11-01T00:00:00+07:00' AND created_at < '2026-12-01T00:00:00+07:00'`;
+  const november = await get('/api/reports/jobs?period=monthly&month=2026-11');
+  expect(november.kpi.total).toBe(await count(inNovember));
+  expect(november.kpi.total).toBeGreaterThan(0);
+  expect(november.kpi.total).toBeLessThan(tickets.length);
+  expect(november.categories.reduce((n: number, c: any) => n + c.count, 0)).toBe(november.kpi.total);
+
+  const asrs = await get('/api/reports/jobs?period=monthly&month=2026-11&section=asrs&status=closed');
+  expect(asrs.tickets.every((t: any) => t.section === 'ส่วนงาน Support ASRS')).toBe(true);
+  expect(asrs.kpi.total).toBeLessThan(november.kpi.total);
+  // The choices, and the text for LINE, do not shrink with the status filter.
+  expect(asrs.categoryNames).toEqual(november.categoryNames);
+  expect(asrs.lineText).toContain('ประจำเดือน พฤศจิกายน 2569 · ส่วนงาน Support ASRS');
+  expect(asrs.lineText).toBe(
+    (await get('/api/reports/jobs?period=monthly&month=2026-11&section=asrs')).lineText
+  );
+});
+
+test('the page, the monthly summary and the dashboard show the same numbers for a month', async () => {
+  const query = `month=${bangkokToday().slice(0, 7)}&section=maint`;
+  const { kpi } = await get(`/api/reports/jobs?period=monthly&${query}`);
+  expect((await get(`/api/reports/monthly-summary?${query}`)).kpi).toEqual(kpi);
+  expect((await get(`/api/reports/dashboard?${query}`)).kpi).toEqual(kpi);
 });
 
 test('the monthly summary and the dashboard agree on the same month', async () => {
@@ -121,8 +149,15 @@ test('the history adds up costs and parts, and follows the filters', async () =>
   expect(found.costs).toEqual({ parts: 100, vat: 7, extra: 50, total: 157 });
   expect(found).toMatchObject({ closedCount: 1, closedPercent: 100, replacedPartsQty: 0 });
   expect(found.monthlyCosts).toEqual([{ month: expect.any(String), jobs: 1, total: 157 }]);
+  expect(found.yearlyCosts).toEqual([{ year: expect.stringMatching(/^25\d\d$/), jobs: 1, total: 157 }]);
+  expect(all.yearlyCosts.reduce((n: number, y: any) => n + y.total, 0)).toBeCloseTo(all.costs.total, 2);
   // The list of categories to choose from does not shrink with the filters.
   expect(found.categories).toEqual(all.categories);
+
+  // The search box promises these too.
+  const technician = tickets.find((t) => t.technicianName && t.technicianName !== '-').technicianName;
+  const byTechnician = await get(`/api/reports/history?search=${encodeURIComponent(technician)}`);
+  expect(byTechnician.tickets.some((t: any) => t.technicianName === technician)).toBe(true);
 
   const byStatus = await get(`/api/reports/history?search=${encodeURIComponent('ปิดงาน')}`);
   expect(byStatus.tickets.every((t: any) => t.status === 'closed')).toBe(true);

@@ -426,3 +426,30 @@ test('direct issue and an approved ERP issue on the same ticket do not deadlock'
   }
 });
 
+test.each(['closed', 'cancelled'])('an approved request is not issued once its ticket is %s', async (status) => {
+  const ticketNo = await ticketIn('repairing');
+  const partId = await part(5);
+  const requestNo = (await ask({ ticketNo, partId, qty: 2 })).body.item.id;
+  await decide(requestNo, 'approve');
+  await rows(`UPDATE tickets SET status = $2::ticket_status WHERE ticket_no = $1`, [ticketNo, status]);
+
+  expect((await decide(requestNo, 'issue')).body).toEqual(fail('ใบงานนี้ปิดหรือยกเลิกแล้ว'));
+  expect(await stockOf(partId)).toBe(5);
+  expect(await ticket(ticketNo)).toEqual({ status, cost: 0 });
+  expect(await row(`SELECT status::text AS status, erp_doc_no FROM material_requests WHERE request_no = $1`, [requestNo])).toEqual({
+    status: 'approved',
+    erp_doc_no: null,
+  });
+});
+
+// Last in this file, because every later request in it would get a number above 1000.
+test('request numbers go on after 999', async () => {
+  const ticketNo = await ticketIn('repairing');
+  const partId = await part(5);
+  const next = async () => (await ask({ ticketNo, partId, qty: 1 })).body.item?.id as string;
+  const first = await next();
+  const month = first.slice(0, 'MR-0000-'.length);
+  await rows(`UPDATE material_requests SET request_no = $2 WHERE request_no = $1`, [first, `${month}999`]);
+
+  expect([await next(), await next(), await next()]).toEqual([`${month}1000`, `${month}1001`, `${month}1002`]);
+});

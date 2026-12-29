@@ -88,39 +88,92 @@ export function thaiMonth(value: string) {
 
 // ---------------------------------------------------------------- choosing tickets
 
-/** What a monthly report covers: everything reported up to the end of that month. */
-export function reportedUpTo(tickets: RepairTicket[], month: string, section: SectionKey) {
-  const parsed = parseMonth(month);
-  if (!parsed) return [];
-  const lastDate = `${month}-${pad2(parsed.lastDay)}`;
+/** Which part of time a report is about. Only the field that belongs to `period` is read. */
+export type Period = {
+  /** 'daily', 'monthly', 'yearly' or 'range'; anything else means all time. */
+  period: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** YYYY-MM */
+  month: string;
+  /** YYYY, not in the Buddhist era. */
+  year: string;
+  from: string;
+  to: string;
+};
+
+/**
+ * The first and last date a period covers, or null when it is not filled in properly.
+ * Only work reported on those dates counts: what is still open from before is not in it.
+ */
+export function datesOf(period: Period): { from: string; to: string } | null {
+  switch (period.period) {
+    case 'daily':
+      return period.date ? { from: period.date, to: period.date } : null;
+    case 'monthly': {
+      const month = parseMonth(period.month);
+      return month && { from: `${period.month}-01`, to: `${period.month}-${pad2(month.lastDay)}` };
+    }
+    case 'yearly':
+      return /^\d{4}$/.test(period.year)
+        ? { from: `${period.year}-01-01`, to: `${period.year}-12-31` }
+        : null;
+    case 'range':
+      return { from: period.from, to: period.to };
+    default:
+      return { from: '', to: '' };
+  }
+}
+
+const thaiDate = (isoDate: string) => {
+  const [year, month, day] = isoDate.split('-');
+  return `${day}/${month}/${Number(year) + 543}`;
+};
+
+/** The period in words, for the heading of a written report. */
+export function periodText(period: Period) {
+  if (!datesOf(period)) return '-';
+  switch (period.period) {
+    case 'daily':
+      return `ประจำวันที่ ${thaiDate(period.date)}`;
+    case 'monthly':
+      return `ประจำเดือน ${thaiMonth(period.month)}`;
+    case 'yearly':
+      return `ประจำปี ${Number(period.year) + 543}`;
+    case 'range':
+      if (!period.from && !period.to) return 'ทุกช่วงเวลา';
+      return `วันที่ ${period.from ? thaiDate(period.from) : '...'} – ${period.to ? thaiDate(period.to) : '...'}`;
+    default:
+      return 'ทุกช่วงเวลา';
+  }
+}
+
+export function reportedIn(tickets: RepairTicket[], period: Period, section: SectionKey) {
+  const dates = datesOf(period);
+  if (!dates) return [];
   return tickets.filter((ticket) => {
-    const date = parseTicketDate(ticket.createdAt);
-    if (!date || date.isoDate > lastDate) return false;
+    if (dates.from || dates.to) {
+      const date = parseTicketDate(ticket.createdAt);
+      if (!date) return false;
+      if (dates.from && date.isoDate < dates.from) return false;
+      if (dates.to && date.isoDate > dates.to) return false;
+    }
     return section === 'all' || ticket.section === SECTION_NAMES[section];
   });
 }
 
-export type JobFilters = {
-  period: string;
-  month: string;
-  from: string;
-  to: string;
+/** What a monthly report covers: the tickets reported in that month. */
+export const reportedInMonth = (tickets: RepairTicket[], month: string, section: SectionKey) =>
+  reportedIn(tickets, { period: 'monthly', month, date: '', year: '', from: '', to: '' }, section);
+
+export type JobFilters = Period & {
   section: SectionKey;
   status: string;
   category: string;
 };
 
 export function filterJobs(tickets: RepairTicket[], filters: JobFilters) {
-  return tickets.filter((ticket) => {
-    const date = parseTicketDate(ticket.createdAt);
-    if (filters.period === 'monthly') {
-      if (date?.monthKey !== filters.month) return false;
-    } else if (filters.period === 'range') {
-      if (!date) return false;
-      if (filters.from && date.isoDate < filters.from) return false;
-      if (filters.to && date.isoDate > filters.to) return false;
-    }
-    if (filters.section !== 'all' && ticket.section !== SECTION_NAMES[filters.section]) return false;
+  return reportedIn(tickets, filters, filters.section).filter((ticket) => {
     if (filters.status !== 'all' && ticket.status !== filters.status) return false;
     return filters.category === 'all' || ticket.category === filters.category;
   });
@@ -156,7 +209,6 @@ export function computeKpi(tickets: RepairTicket[]): KpiStats {
     pending: assigned - closed,
     cancelled,
     closeRate: assigned ? round1((closed / assigned) * 100) : 0,
-    completionRate: total ? round1((closed / total) * 100) : 0,
   };
 }
 
@@ -186,7 +238,7 @@ export function computeSectionStats(tickets: RepairTicket[], manpower: Manpower)
       closed: kpi.closed,
       pending: kpi.pending,
       cancelled: kpi.cancelled,
-      closedPercent: kpi.completionRate,
+      closedPercent: kpi.closeRate,
       manpower: people,
       receivedPerManpower: people ? round1(kpi.assigned / people) : 0,
       closedPerManpower: people ? round1(kpi.closed / people) : 0,
@@ -214,17 +266,18 @@ export function busiestSections(tickets: RepairTicket[]): SectionProgress[] {
     .slice(0, 2)
     .map(([name, rows]) => {
       const closed = rows.filter((t) => t.status === 'closed').length;
+      const open = rows.filter(isOpen).length;
       return {
         name: name === '-' ? 'ไม่ระบุส่วนงาน' : name,
         total: rows.length,
         closed,
-        open: rows.filter(isOpen).length,
-        closedPercent: wholePercent(closed, rows.length),
+        open,
+        closedPercent: wholePercent(closed, closed + open),
       };
     });
 }
 
-/** How many tickets each category has, in whole percent, for the live screen. */
+/** How many tickets each category has, in whole percent. */
 export function categoryShares(tickets: RepairTicket[]) {
   return [...Map.groupBy(tickets, (ticket) => ticket.category as string)]
     .sort((a, b) => b[1].length - a[1].length)
@@ -266,16 +319,17 @@ function peopleIn(section: SectionKey, manpower: Manpower) {
   return section === 'all' ? tech + asrs : section === 'maint' ? tech : asrs;
 }
 
-/** The monthly text that is sent to the LINE group. */
+/** The text that is sent to the LINE group. */
 export function buildLineSummary(
   tickets: RepairTicket[],
-  month: string,
+  period: Period,
   section: SectionKey,
   manpower: Manpower
 ) {
-  const covered = reportedUpTo(tickets, month, section);
+  const covered = reportedIn(tickets, period, section);
   const kpi = computeKpi(covered);
-  const categories = computeCategoryStats(covered);
+  // Without cancelled work, so that the groups add up to the assigned total above them.
+  const categories = computeCategoryStats(covered.filter((t) => t.status !== 'cancelled'));
   const sections = computeSectionStats(covered, manpower).filter(
     (s) => section === 'all' || s.key === section
   );
@@ -288,7 +342,7 @@ export function buildLineSummary(
 
   return [
     `📋 สรุปผลการปฏิบัติงาน ${sectionLabel(section)}`,
-    `ศูนย์กระจายสินค้า | ประจำเดือน ${thaiMonth(month)} · ${
+    `ศูนย์กระจายสินค้า | ${periodText(period)} · ${
       section === 'all' ? 'รวมทั้งแผนกเทคนิค' : SECTION_NAMES[section]
     }`,
     '',
@@ -306,11 +360,11 @@ export function buildLineSummary(
     '',
     '🔧 สรุปตามกลุ่มงาน',
     ...(categories.length
-      ? categories.map((c, index) => {
-          const percent = kpi.assigned ? round1((c.count / kpi.assigned) * 100) : 0;
-          return `${index + 1}. ${c.name} — ${c.count} งาน (${percent.toFixed(1)}%) | ปิด ${c.closed} | คงค้าง ${c.pending}`;
-        })
-      : ['ยังไม่มีงานในเดือนนี้']),
+      ? categories.map(
+          (c, index) =>
+            `${index + 1}. ${c.name} — ${c.count} งาน (${c.percent.toFixed(1)}%) | ปิด ${c.closed} | คงค้าง ${c.pending}`
+        )
+      : ['ยังไม่มีงานในช่วงนี้']),
     '',
     '⏱ งานคงค้างที่ต้องติดตาม',
     ...(pending.length
@@ -332,7 +386,7 @@ function monthlyInsights(kpi: KpiStats, closedCategories: CategoryStat[]) {
       : top
         ? 'มีกลุ่มงานเดียวที่ปิดงานได้ในเดือนนี้'
         : 'ยังไม่มีกลุ่มงานที่ปิดงานได้ในเดือนนี้',
-    `ภาพรวมสามารถปิดงานได้ ${percentText(kpi.completionRate)}% และมีงานคงค้าง ${kpi.pending} งาน`,
+    `ภาพรวมมีอัตราปิดงาน ${percentText(kpi.closeRate)}% และมีงานคงค้าง ${kpi.pending} งาน`,
     kpi.pending
       ? `ควรเร่งติดตามงานคงค้าง ${kpi.pending} งาน โดยให้ความสำคัญกับงานเกิน SLA และงานรออะไหล่ก่อน`
       : 'ไม่มีงานคงค้างที่ต้องติดตามในเดือนนี้',
@@ -344,7 +398,7 @@ export function buildMonthlySummary(
   month: string,
   section: SectionKey
 ): MonthlySummary {
-  const covered = reportedUpTo(tickets, month, section);
+  const covered = reportedInMonth(tickets, month, section);
   const kpi = computeKpi(covered);
   const closedCategories = computeCategoryStats(covered.filter((t) => t.status === 'closed'));
   const pending = pendingOldestFirst(covered);
@@ -361,7 +415,7 @@ export function buildMonthlySummary(
     pending: pending.slice(0, 6),
     pendingTotal: pending.length,
     summary: kpi.total
-      ? `${monthLabel} ${label} ศูนย์กระจายสินค้าวังน้อย รับผิดชอบงานแจ้งซ่อม ${kpi.total} งาน ดำเนินการแล้วเสร็จ ${kpi.closed} งาน คิดเป็น ${percentText(kpi.completionRate)}% และคงค้าง ${kpi.pending} งาน โดยกลุ่มงานหลักคือ ${top ? `${top.name} ${top.count} งาน` : 'ยังไม่มีงานที่ปิด'}`
+      ? `${monthLabel} ${label} ศูนย์กระจายสินค้าวังน้อย รับผิดชอบงานแจ้งซ่อม ${kpi.assigned} งาน${kpi.cancelled ? ` (ไม่รวมที่ยกเลิก ${kpi.cancelled} งาน)` : ''} ดำเนินการแล้วเสร็จ ${kpi.closed} งาน คิดเป็น ${percentText(kpi.closeRate)}% และคงค้าง ${kpi.pending} งาน โดยกลุ่มงานหลักคือ ${top ? `${top.name} ${top.count} งาน` : 'ยังไม่มีงานที่ปิด'}`
       : `ยังไม่มีข้อมูลงานในเดือนนี้ (${monthLabel})`,
   };
 }
@@ -372,7 +426,7 @@ export function buildExecutiveDashboard(
   section: SectionKey,
   manpower: Manpower
 ): ExecutiveDashboard {
-  const covered = reportedUpTo(tickets, month, section);
+  const covered = reportedInMonth(tickets, month, section);
   const kpi = computeKpi(covered);
   const closedCategories = computeCategoryStats(covered.filter((t) => t.status === 'closed'));
   const people = peopleIn(section, manpower);

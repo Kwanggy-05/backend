@@ -578,13 +578,14 @@ export async function saveReplacementDetails(
 /**
  * Books issued parts on a ticket, as part of the caller's transaction. A ticket that was
  * waiting for parts goes back to repairing. Returns the status it ends up with.
+ * Refused once the ticket is closed or cancelled, which also undoes the caller's stock change.
  */
 export async function recordIssuedParts(
   client: PoolClient,
   ticket: { id: string; status: TicketStatus },
   issued: { cost: number; by: McUser; note: string }
 ): Promise<TicketStatus> {
-  assertNotOnHold(ticket.status);
+  assertWorkable(ticket.status);
   await repo.addPartsCost(client, ticket.id, issued.cost);
   if (ticket.status !== 'waiting_parts') return ticket.status;
 

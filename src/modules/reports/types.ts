@@ -12,10 +12,8 @@ export type KpiStats = {
   closed: number;
   pending: number;
   cancelled: number;
-  /** Closed out of assigned, in percent. */
+  /** Closed out of assigned, in percent. Every "อัตราปิดงาน" is this number. */
   closeRate: number;
-  /** Closed out of all, in percent. */
-  completionRate: number;
 };
 
 export type CategoryStat = {
@@ -34,6 +32,7 @@ export type SectionStat = {
   closed: number;
   pending: number;
   cancelled: number;
+  /** The close rate of this section: cancelled tickets do not count against it. */
   closedPercent: number;
   manpower: number;
   receivedPerManpower: number;
@@ -48,6 +47,7 @@ export type SectionProgress = {
   total: number;
   closed: number;
   open: number;
+  /** Closed out of closed and open; cancelled tickets do not count. */
   closedPercent: number;
 };
 
@@ -76,22 +76,15 @@ export type TvReport = {
   days: { date: string; received: number; closed: number }[];
 };
 
-export type RealtimeReport = {
-  total: number;
-  inProgress: number;
-  inProgressPercent: number;
-  closed: number;
-  closedPercent: number;
-  categories: { name: string; count: number; percent: number }[];
-  sections: SectionProgress[];
-  lineText: string;
-};
-
 export type JobReport = {
   tickets: RepairTicket[];
   kpi: KpiStats;
   categories: CategoryStat[];
   sections: SectionStat[];
+  /** Every category in use, whatever the filters. */
+  categoryNames: string[];
+  /** The text for LINE. It follows the period and the section, not the status or category. */
+  lineText: string;
 };
 
 export type MonthlySummary = {
@@ -131,5 +124,6 @@ export type HistoryReport = {
   frequentCategories: { name: string; count: number }[];
   /** Newest month first, at most 12. */
   monthlyCosts: { month: string; jobs: number; total: number }[];
-  year: string;
+  /** Newest year first. */
+  yearlyCosts: { year: string; jobs: number; total: number }[];
 };

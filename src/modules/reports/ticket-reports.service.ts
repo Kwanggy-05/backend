@@ -7,7 +7,6 @@ import type {
   Manpower,
   MonthlySummary,
   OverviewReport,
-  RealtimeReport,
   SectionKey,
   TvReport,
 } from './types';
@@ -32,6 +31,15 @@ const THAI_MONTHS_SHORT = [
 
 /** Left out means this month. An empty or odd value is kept, and matches no tickets. */
 const monthOf = (query: ReportQuery) => query.month ?? bangkokToday().slice(0, 7);
+
+const periodOf = (query: ReportQuery): calc.Period => ({
+  period: query.period ?? 'all',
+  date: query.date ?? bangkokToday(),
+  month: monthOf(query),
+  year: query.year ?? bangkokToday().slice(0, 4),
+  from: query.from ?? '',
+  to: query.to ?? '',
+});
 
 const sectionOf = (query: ReportQuery): SectionKey =>
   query.section === 'maint' || query.section === 'asrs' ? query.section : 'all';
@@ -86,31 +94,17 @@ export async function getTvReport(): Promise<TvReport> {
   };
 }
 
-export async function getRealtimeReport(query: ReportQuery): Promise<RealtimeReport> {
-  const [tickets, manpower] = await Promise.all([getTickets(), manpowerOf(query)]);
-  const closed = tickets.filter((t) => t.status === 'closed').length;
-  const inProgress = tickets.filter(isOpen).length;
-  return {
-    total: tickets.length,
-    inProgress,
-    inProgressPercent: calc.wholePercent(inProgress, tickets.length),
-    closed,
-    closedPercent: calc.wholePercent(closed, tickets.length),
-    categories: calc.categoryShares(tickets),
-    sections: calc.busiestSections(tickets),
-    lineText: calc.buildLineSummary(tickets, monthOf(query), sectionOf(query), manpower),
-  };
-}
-
 // ---------------------------------------------------------------- documents
 
+/** Every category that has tickets, for a filter that must not shrink as it is used. */
+const categoryNamesOf = (tickets: RepairTicket[]) =>
+  [...new Set(tickets.map((t) => t.category as string))].filter((c) => c && c !== '-');
+
+/** The Real-time report page and the files made from it, so the two always agree. */
 export async function getJobReport(query: ReportQuery): Promise<JobReport> {
   const [all, manpower] = await Promise.all([getTickets(), manpowerOf(query)]);
   const tickets = calc.filterJobs(all, {
-    period: query.period ?? 'all',
-    month: monthOf(query),
-    from: query.from ?? '',
-    to: query.to ?? '',
+    ...periodOf(query),
     section: sectionOf(query),
     status: query.status ?? 'all',
     category: query.category ?? 'all',
@@ -120,6 +114,8 @@ export async function getJobReport(query: ReportQuery): Promise<JobReport> {
     kpi: calc.computeKpi(tickets),
     categories: calc.computeCategoryStats(tickets),
     sections: calc.computeSectionStats(tickets, manpower),
+    categoryNames: categoryNamesOf(all),
+    lineText: calc.buildLineSummary(all, periodOf(query), sectionOf(query), manpower),
   };
 }
 
@@ -170,18 +166,28 @@ export async function getHistoryReport(query: ReportQuery): Promise<HistoryRepor
     (t) =>
       (category === 'all' || t.category === category) &&
       (!search ||
-        [t.id, t.issue, t.reporterName, calc.REPORT_STATUS_LABELS[t.status]].some((value) =>
-          value.toLowerCase().includes(search)
-        )) &&
+        [
+          t.id,
+          t.issue,
+          t.reporterName,
+          t.technicianName,
+          t.workingWith,
+          t.deviceName,
+          t.assetCode,
+          t.location,
+          t.category,
+          calc.REPORT_STATUS_LABELS[t.status],
+        ].some((value) => value?.toLowerCase().includes(search))) &&
       period.includes(t)
   );
   const ticketNos = new Set(tickets.map((t) => t.id));
   const closedCount = tickets.filter((t) => t.status === 'closed').length;
   const byMonth = Map.groupBy(tickets, (t) => calc.parseTicketDate(t.createdAt)?.monthKey ?? '');
+  const byYear = Map.groupBy(tickets, (t) => String(calc.parseTicketDate(t.createdAt)?.year ?? '-'));
 
   return {
     tickets,
-    categories: [...new Set(all.map((t) => t.category as string))].filter((c) => c && c !== '-'),
+    categories: categoryNamesOf(all),
     periodLabel: period.label,
     closedCount,
     closedPercent: calc.wholePercent(closedCount, tickets.length),
@@ -204,6 +210,8 @@ export async function getHistoryReport(query: ReportQuery): Promise<HistoryRepor
           total: calc.computeCosts(rows).total,
         };
       }),
-    year: String(calc.parseTicketDate(tickets[0]?.createdAt)?.year ?? '-'),
+    yearlyCosts: [...byYear]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([year, rows]) => ({ year, jobs: rows.length, total: calc.computeCosts(rows).total })),
   };
 }

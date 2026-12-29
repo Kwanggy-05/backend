@@ -44,16 +44,10 @@ export const reportRoutes = new Elysia({ prefix: '/api', tags: ['รายงา
     doc('ข้อมูลหน้าจอ TV')
   )
   .get(
-    '/reports/realtime',
-    async ({ query, user, status }) =>
-      user ? reports.getRealtimeReport(query) : status(401, UNAUTHENTICATED),
-    doc('ตัวเลขสดและข้อความ LINE: ?month=2026-12&section=all|maint|asrs&techCount=&asrsCount=')
-  )
-  .get(
     '/reports/jobs',
     async ({ query, user, status }) =>
       user ? reports.getJobReport(query) : status(401, UNAUTHENTICATED),
-    doc('ใบงานตามตัวกรอง พร้อมตัวเลขสรุป: ?period=all|monthly|range&month=&from=&to=&section=&status=&category=')
+    doc('ใบงานตามตัวกรอง ตัวเลขสรุป และข้อความ LINE: ?period=all|daily|monthly|yearly|range&date=&month=&year=&from=&to=&section=all|maint|asrs&status=&category=&techCount=&asrsCount=')
   )
   .get(
     '/reports/monthly-summary',

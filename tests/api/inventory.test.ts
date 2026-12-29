@@ -443,3 +443,44 @@ test('a document opens with its items, evidence photos and signatures', async ()
 
   expect((await call(tech, 'GET', '/api/stock/transfers/BI-NONE')).status).toBe(404);
 });
+
+// After the snapshot above, which holds the codes of the parts made before it.
+describe('documents and their numbers', () => {
+  test('a reference typed by hand does not disturb the automatic numbers', async () => {
+    const a = await part(1);
+    const receive = async (refDoc?: string) =>
+      (await call(tech, 'POST', '/api/stock/receive-batch', { barcode: a.code, qty: 1, refDoc })).body.movement.refDoc as string;
+    const first = await receive();
+    await receive(`${first}-EXTRA`);
+    expect(Number((await receive()).slice(-4))).toBe(Number(first.slice(-4)) + 1);
+  });
+
+  test('cancelling part of a document keeps it open until everything is back', async () => {
+    const [a, b] = [await part(5), await part(5)];
+    const { docNo } = (await transfer([{ partId: a.id, qty: 5 }, { partId: b.id, qty: 2 }])).body;
+    const status = async () =>
+      (await row(`SELECT status::text AS status FROM stock_transfer_docs WHERE doc_no = $1`, [docNo])).status;
+
+    expect((await giveBack(docNo, 'cancel', [{ partId: a.id, qty: 1 }])).body).toMatchObject({ ok: true, totalQty: 1 });
+    expect(await status()).toBe('confirmed');
+    expect((await giveBack(docNo, 'cancel', [{ partId: a.id, qty: 5 }])).body).toEqual(
+      fail(`จำนวนคืนของ ${a.code} เกินยอดคงค้าง (เหลือ 4)`)
+    );
+    // All of one part is back, but the other is still out.
+    expect((await giveBack(docNo, 'cancel', [{ partId: a.id, qty: 4 }])).body.ok).toBe(true);
+    expect(await status()).toBe('confirmed');
+
+    expect((await giveBack(docNo, 'cancel', [{ partId: b.id, qty: 2 }])).body.ok).toBe(true);
+    expect(await status()).toBe('cancelled');
+    expect([await stockOf(a.id), await stockOf(b.id)]).toEqual([5, 5]);
+  });
+
+  test('cancelling what is left of a loan counts what already came back', async () => {
+    const a = await part(5);
+    const { docNo } = (await transfer([{ partId: a.id, qty: 3 }], { mode: 'loan' })).body;
+    await giveBack(docNo, 'loan_return', [{ partId: a.id, qty: 2 }]);
+    expect((await giveBack(docNo, 'cancel', [{ partId: a.id, qty: 1 }])).body.ok).toBe(true);
+    expect(await stockOf(a.id)).toBe(5);
+    expect((await giveBack(docNo, 'cancel', [{ partId: a.id, qty: 1 }])).body).toEqual(fail('เอกสารนี้ไม่อยู่ในสถานะที่ยืนยันแล้ว'));
+  });
+});

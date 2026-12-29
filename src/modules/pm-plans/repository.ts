@@ -25,6 +25,25 @@ export async function findPlan(db: Queryable, id: string) {
   return (await db.query<PlanRow>(`${SELECT_PLAN} WHERE p.id = $1`, [id])).rows[0] ?? null;
 }
 
+/**
+ * Makes other new plans of this machine wait until the transaction ends, so that two sent at
+ * the same moment cannot both find the name free. Tickets of the machine are not held up.
+ */
+export async function lockAssetForNewPlan(db: Queryable, assetId: string) {
+  await db.query('SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE', [assetId]);
+}
+
+/** Whether the machine already has a plan in use with this name, in upper or lower case. */
+export async function planNameTaken(db: Queryable, assetId: string, name: string) {
+  const res = await db.query(
+    `SELECT 1 FROM pm_plans
+     WHERE asset_id = $1 AND is_active AND lower(trim(plan_name)) = lower($2)
+     LIMIT 1`,
+    [assetId, name]
+  );
+  return res.rows.length > 0;
+}
+
 export async function insertPlan(
   db: Queryable,
   p: {

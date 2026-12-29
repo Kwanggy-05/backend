@@ -191,8 +191,7 @@ backend/
 | POST | `/api/reports/stock` | U | body `StockReportFilters` |
 | GET | `/api/reports/overview` | U | ใบงานทั้งหมด + สรุป SLA |
 | GET | `/api/reports/tv` | U | ข้อมูลหน้าจอ TV |
-| GET | `/api/reports/realtime?month=&section=&techCount=&asrsCount=` | U | ตัวเลขสด + ข้อความ LINE |
-| GET | `/api/reports/jobs?period=&month=&from=&to=&section=&status=&category=` | U | ใบงานตามตัวกรอง + ตัวเลขสรุป |
+| GET | `/api/reports/jobs?period=&date=&month=&year=&from=&to=&section=&status=&category=&techCount=&asrsCount=` | U | หน้ารายงาน Real-time: ใบงานตามตัวกรอง + ตัวเลขสรุป + ข้อความ LINE |
 | GET | `/api/reports/monthly-summary?month=&section=` | U | สรุปประจำเดือน |
 | GET | `/api/reports/dashboard?month=&section=&techCount=&asrsCount=` | U | Dashboard ผู้บริหาร |
 | GET | `/api/reports/history?search=&category=&range=` | U | ประวัติการซ่อม + ค่าใช้จ่าย |

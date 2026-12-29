@@ -26,7 +26,6 @@ const SIGNED_IN_READS = [
   'POST /api/reports/stock',
   'GET /api/reports/overview',
   'GET /api/reports/tv',
-  'GET /api/reports/realtime',
   'GET /api/reports/jobs',
   'GET /api/reports/monthly-summary',
   'GET /api/reports/dashboard',
