@@ -6,6 +6,7 @@ export type NotificationItem = {
   message: string;
   type: string;
   refType: string | null;
+  /** The ticket number for a ticket, otherwise the id. */
   refId: string | null;
   read: boolean;
   createdAt: string;

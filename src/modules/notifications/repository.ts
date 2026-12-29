@@ -45,13 +45,19 @@ export type NotificationRow = {
   created_at: Date;
 };
 
-/** The latest 30 that are for this user or for everybody. */
+/**
+ * The latest 30 that are for this user or for everybody. One about a ticket gives the ticket
+ * number, which is what the frontend opens a ticket by.
+ */
 export async function listNotifications(db: Queryable, userId: number) {
   const res = await db.query<NotificationRow>(
-    `SELECT id, title, message, type, ref_type, ref_id, read_at, created_at
-     FROM notifications
-     WHERE user_id = $1 OR user_id IS NULL
-     ORDER BY created_at DESC
+    `SELECT n.id, n.title, n.message, n.type, n.ref_type,
+            CASE WHEN n.ref_type = 'ticket' THEN t.ticket_no ELSE n.ref_id::text END AS ref_id,
+            n.read_at, n.created_at
+     FROM notifications n
+     LEFT JOIN tickets t ON n.ref_type = 'ticket' AND t.id = n.ref_id
+     WHERE n.user_id = $1 OR n.user_id IS NULL
+     ORDER BY n.created_at DESC
      LIMIT 30`,
     [userId]
   );

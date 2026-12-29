@@ -33,6 +33,25 @@ test('a user sees their own and the shared notifications, newest first, and can 
   expect((await call(a, 'POST', '/api/notifications/abc/read')).body).toEqual(fail('การแจ้งเตือนไม่ถูกต้อง'));
 });
 
+test('a notification about a ticket names it by its number, others by id', async () => {
+  const user = await signedIn('N-REF', 'reporter');
+  const [ticket] = await rows(`SELECT id, ticket_no FROM tickets ORDER BY id LIMIT 1`);
+  await rows(`DELETE FROM notifications`);
+  await rows(
+    `INSERT INTO notifications (user_id, title, ref_type, ref_id)
+     VALUES ($1, 'ticket', 'ticket', $2), ($1, 'gone', 'ticket', 999999),
+            ($1, 'transfer', 'stock_transfer', $2), ($1, 'none', NULL, NULL)`,
+    [user.id, ticket.id]
+  );
+  const list = (await call(user, 'GET', '/api/notifications')).body;
+  expect(Object.fromEntries(list.map((n: any) => [n.title, n.refId]))).toEqual({
+    ticket: ticket.ticket_no,
+    gone: null,
+    transfer: String(ticket.id),
+    none: null,
+  });
+});
+
 test('approvers hear about a request, and whoever asked hears the answer', async () => {
   const tech = await signedIn('N-TECH', 'technician');
   const supervisor = await signedIn('N-SUP', 'supervisor');
